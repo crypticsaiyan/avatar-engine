@@ -32,3 +32,11 @@ Thumbs.db
 *.pth
 *.glb
 *.vrm
+
+# Playwright MCP artifacts
+.playwright-mcp/
+
+# Screenshots / debug images
+*.png
+*.jpg
+*.jpeg
