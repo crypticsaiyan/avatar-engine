@@ -1,0 +1,604 @@
+import { useEffect, useRef, useState, Suspense, Component } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
+import { OrbitControls, Environment, useGLTF } from "@react-three/drei";
+
+const VISEMES = [
+  "viseme_aa", "viseme_E", "viseme_I", "viseme_O", "viseme_U",
+  "viseme_PP", "viseme_FF", "viseme_TH", "viseme_DD",
+  "viseme_kk", "viseme_CH", "viseme_SS", "viseme_nn",
+  "viseme_RR", "viseme_sil",
+];
+
+const AVATAR_STYLES = {
+  dr_chen: {
+    skin: "#d8a47f",
+    hair: "#171a20",
+    coat: "#2f5d72",
+    shirt: "#dce8ef",
+    glasses: true,
+    hairScale: [1.05, 0.5, 0.86],
+    expression: "skeptical",
+  },
+  dr_morrison: {
+    skin: "#e3b88e",
+    hair: "#6e5a48",
+    coat: "#4d6570",
+    shirt: "#d8e3df",
+    glasses: false,
+    hairScale: [0.92, 0.42, 0.82],
+    expression: "busy",
+  },
+  dr_patel: {
+    skin: "#b87957",
+    hair: "#1d1716",
+    coat: "#34516c",
+    shirt: "#e5ded2",
+    glasses: true,
+    hairScale: [0.88, 0.48, 0.78],
+    expression: "engaged",
+  },
+  default: {
+    skin: "#d8a47f",
+    hair: "#222833",
+    coat: "#2f5d72",
+    shirt: "#dce8ef",
+    glasses: false,
+    hairScale: [1.03, 0.55, 0.86],
+    expression: "neutral",
+  },
+};
+
+function useRenderableAvatarUrl(avatarUrl) {
+  const [renderableUrl, setRenderableUrl] = useState(null);
+
+  useEffect(() => {
+    if (!avatarUrl) {
+      setRenderableUrl(null);
+      return;
+    }
+    let cancelled = false;
+    async function validate() {
+      try {
+        const res = await fetch(avatarUrl, { method: "HEAD" });
+        if (!cancelled) setRenderableUrl(res.ok ? avatarUrl : null);
+      } catch {
+        if (!cancelled) setRenderableUrl(null);
+      }
+    }
+    validate();
+    return () => { cancelled = true; };
+  }, [avatarUrl]);
+
+  return renderableUrl;
+}
+
+function pickStyle(persona) {
+  return AVATAR_STYLES[persona?.id] || AVATAR_STYLES.default;
+}
+
+function expressionFor(status, persona) {
+  if (status === "listening") return "engaged";
+  if (status === "thinking") return "thinking";
+  if (status === "positive") return "positive";
+  if (status === "speaking") return pickStyle(persona).expression;
+  return "neutral";
+}
+
+// Both lookup helpers accept an array ref: [{ visemes, audioStartedAt, durationMs }, ...].
+// Each entry covers the time window of one TTS chunk. The render loop finds the
+// entry whose window contains performance.now() and reads viseme frames from it.
+
+function activeVisemeKeyFromSchedule(scheduleRef) {
+  const entries = scheduleRef?.current;
+  if (!Array.isArray(entries) || entries.length === 0) return null;
+  const now = performance.now();
+  for (const s of entries) {
+    const elapsedSec = (now - s.audioStartedAt) / 1000;
+    if (elapsedSec < 0) continue;                      // chunk not started yet
+    if (elapsedSec > s.durationMs / 1000 + 0.1) continue; // chunk ended (100ms grace)
+    for (const f of s.visemes) {
+      if (elapsedSec >= f.t_start && elapsedSec < f.t_end) return f.viseme;
+    }
+  }
+  return null;
+}
+
+// Per-viseme mouth openness for the procedural avatar (no morph targets).
+const VISEME_OPENNESS = {
+  aa: 1.0, E: 0.65, I: 0.45, O: 0.9, U: 0.55,
+  PP: 0.05, FF: 0.18, TH: 0.3, DD: 0.35, kk: 0.3,
+  CH: 0.25, SS: 0.2, nn: 0.35, RR: 0.4, sil: 0.05,
+};
+
+function visemeOpennessFromSchedule(scheduleRef) {
+  const entries = scheduleRef?.current;
+  if (!Array.isArray(entries) || entries.length === 0) return null;
+  const now = performance.now();
+  for (const s of entries) {
+    const elapsedSec = (now - s.audioStartedAt) / 1000;
+    if (elapsedSec < 0) continue;
+    if (elapsedSec > s.durationMs / 1000 + 0.1) continue;
+    for (const f of s.visemes) {
+      if (elapsedSec >= f.t_start && elapsedSec < f.t_end) return VISEME_OPENNESS[f.viseme] ?? 0.4;
+    }
+  }
+  return null;
+}
+
+function rememberRest(node) {
+  if (!node.userData.restTransform) {
+    node.userData.restTransform = {
+      px: node.position.x,
+      py: node.position.y,
+      pz: node.position.z,
+      rx: node.rotation.x,
+      ry: node.rotation.y,
+      rz: node.rotation.z,
+      sx: node.scale.x,
+      sy: node.scale.y,
+      sz: node.scale.z,
+    };
+  }
+  return node.userData.restTransform;
+}
+
+// ARKit 52 blendshape names (Streamoji, Apple ARKit, most mocap exporters).
+// Maps a phoneme viseme to a weighted combination of ARKit blendshapes.
+const ARKIT_VISEME_MAP = {
+  sil: {},
+  aa: { jawOpen: 0.85 },
+  E:  { jawOpen: 0.35, mouthSmileLeft: 0.35, mouthSmileRight: 0.35 },
+  I:  { jawOpen: 0.18, mouthStretchLeft: 0.4, mouthStretchRight: 0.4 },
+  O:  { jawOpen: 0.45, mouthFunnel: 0.65, mouthPucker: 0.25 },
+  U:  { jawOpen: 0.22, mouthPucker: 0.7 },
+  PP: { mouthClose: 0.85, mouthRollLower: 0.25, mouthRollUpper: 0.25, mouthShrugLower: 0.15 },
+  FF: { mouthLowerDownLeft: 0.45, mouthLowerDownRight: 0.45, mouthUpperUpLeft: 0.15, mouthUpperUpRight: 0.15 },
+  TH: { jawOpen: 0.18, tongueOut: 0.4 },
+  DD: { jawOpen: 0.22, mouthShrugUpper: 0.2 },
+  kk: { jawOpen: 0.28 },
+  CH: { jawOpen: 0.22, mouthFunnel: 0.45 },
+  SS: { jawOpen: 0.12, mouthStretchLeft: 0.3, mouthStretchRight: 0.3 },
+  nn: { jawOpen: 0.18, mouthShrugUpper: 0.18 },
+  RR: { jawOpen: 0.22, mouthFunnel: 0.4 },
+};
+
+// Union of all ARKit blendshapes that ever appear in the viseme map (used to relax inactive shapes).
+const ARKIT_VISEME_SHAPES = Array.from(
+  new Set(Object.values(ARKIT_VISEME_MAP).flatMap((m) => Object.keys(m))),
+);
+
+function driveBoneFace(node, openness, blinkVal, expr, t) {
+  // Face-bone fallback for rigs without morph targets (legacy RPM bones).
+  // Streamoji is morph-driven so this is a no-op on those nodes.
+  const name = (node.name || "").toLowerCase();
+  if (!/^jaw$/.test(name) && !/mouth corner|eyelid|eyebrow|eyeball/.test(name)) return;
+
+  const rest = rememberRest(node);
+  const speech = Math.max(0, Math.min(1, openness || 0));
+  const skeptical = expr === "skeptical";
+  const engaged = expr === "engaged" || expr === "positive";
+  const isLeft = /\.l(_|$)|left/.test(name);
+
+  if (name === "jaw") { node.rotation.x = rest.rx + speech * 0.32; return; }
+  if (name.includes("mouth corner")) {
+    const side = isLeft ? -1 : 1;
+    node.position.x = rest.px + side * speech * 0.005 + (engaged ? side * 0.004 : 0);
+    node.position.y = rest.py + (engaged ? 0.006 : skeptical ? -0.004 : 0);
+    return;
+  }
+  if (name.includes("eyelid")) { node.scale.y = Math.max(0.12, rest.sy * (1 - blinkVal * 0.85)); return; }
+  if (name.includes("eyebrow")) {
+    node.position.y = rest.py + (skeptical ? -0.01 : engaged ? 0.008 : 0);
+    node.rotation.z = rest.rz + (skeptical ? (isLeft ? -0.09 : 0.09) : 0);
+    return;
+  }
+  if (name.includes("eyeball")) { node.rotation.y = rest.ry + Math.sin(t * 0.65) * 0.025; return; }
+}
+
+// Procedural body motion for Mixamo-style humanoid bones (Streamoji).
+// Drives breathing, idle sway, head turn, gaze. Status-aware:
+//   speaking  → subtle head bob on syllables + slight engagement lean
+//   listening → head tilt forward, faster small head turns toward speaker
+//   thinking  → head tilt sideways, slow micro-movements
+//   idle      → breathing + slow sway
+function driveBoneBody(node, status, speech, expr, t) {
+  const raw = node.name || "";
+  if (!/^(Hips|Spine|Spine1|Spine2|Neck|Head|LeftShoulder|RightShoulder|LeftEye|RightEye)$/.test(raw)) return;
+  const rest = rememberRest(node);
+  const speaking = status === "speaking";
+  const listening = status === "listening";
+  const thinking = status === "thinking";
+  const skeptical = expr === "skeptical";
+  const engaged = expr === "engaged" || expr === "positive";
+
+  const breath = Math.sin(t * 1.2);          // ~0.5Hz chest rise
+  const sway = Math.sin(t * 0.45);           // slow whole-body sway
+  const microHead = Math.sin(t * 0.7) * 0.5 + Math.sin(t * 1.9) * 0.3; // noisy head idle
+
+  switch (raw) {
+    case "Hips":
+      node.position.y = rest.py + breath * 0.004;
+      node.rotation.y = rest.ry + sway * 0.02;
+      break;
+    case "Spine":
+    case "Spine1":
+      node.rotation.x = rest.rx + breath * 0.012 + (listening ? -0.04 : skeptical ? 0.02 : 0);
+      break;
+    case "Spine2":
+      node.rotation.x = rest.rx + breath * 0.008;
+      node.rotation.y = rest.ry + sway * 0.012;
+      break;
+    case "Neck":
+      node.rotation.x = rest.rx + (listening ? -0.06 : thinking ? 0.04 : 0) + (speaking ? speech * 0.05 : 0);
+      node.rotation.y = rest.ry + microHead * (listening ? 0.04 : 0.018);
+      node.rotation.z = rest.rz + (thinking ? 0.08 : skeptical ? -0.03 : 0);
+      break;
+    case "Head":
+      // Speech nod: head dips slightly on every mouth-open peak — gives lip sync extra life.
+      node.rotation.x = rest.rx + (speaking ? speech * 0.06 - 0.02 : 0) + (thinking ? 0.05 : 0);
+      node.rotation.y = rest.ry + microHead * (listening ? 0.06 : 0.025) + (engaged ? 0.02 : 0);
+      node.rotation.z = rest.rz + (thinking ? 0.04 : skeptical ? -0.02 : 0);
+      break;
+    case "LeftShoulder":
+      node.rotation.z = rest.rz + breath * 0.006;
+      break;
+    case "RightShoulder":
+      node.rotation.z = rest.rz - breath * 0.006;
+      break;
+    case "LeftEye":
+    case "RightEye":
+      // Saccadic gaze: jumps every ~2s with smooth glide between targets.
+      node.rotation.y = rest.ry + Math.sin(t * 0.55) * 0.06 + Math.sin(t * 2.3) * 0.015;
+      node.rotation.x = rest.rx + Math.sin(t * 0.37) * 0.025;
+      break;
+  }
+}
+
+function AvatarModel({ url, amplitude, status, persona, visemeScheduleRef }) {
+  const { scene } = useGLTF(url);
+  const blinkRef = useRef({ next: 3, active: false, t0: 0 });
+
+  useFrame(({ clock }, dt) => {
+    const t = clock.getElapsedTime();
+    const b = blinkRef.current;
+
+    let blinkVal = 0;
+    if (!b.active && t > b.next) { b.active = true; b.t0 = t; }
+    if (b.active) {
+      const td = t - b.t0;
+      if (td < 0.08)       blinkVal = td / 0.08;
+      else if (td < 0.18)  blinkVal = 1 - (td - 0.08) / 0.10;
+      else { b.active = false; b.next = t + 3 + Math.random() * 2; }
+    }
+
+    const visemeFrame = status === "speaking" ? activeVisemeKeyFromSchedule(visemeScheduleRef) : null;
+    const activeViseme = visemeFrame ? `viseme_${visemeFrame}` : null;
+    const boneOpenness = status === "speaking"
+      ? (visemeOpennessFromSchedule(visemeScheduleRef) ?? amplitude)
+      : 0;
+    const lerpAlpha = Math.min(1, dt * 18); // ~55ms time-constant smoothing
+    const expr = expressionFor(status, persona);
+
+    const arkitTargets = visemeFrame && ARKIT_VISEME_MAP[visemeFrame] ? ARKIT_VISEME_MAP[visemeFrame] : null;
+
+    scene.traverse((node) => {
+      driveBoneBody(node, status, boneOpenness, expr, t);
+      driveBoneFace(node, boneOpenness, blinkVal, expr, t);
+
+      if (!node.isMesh || !node.morphTargetDictionary) return;
+      const d = node.morphTargetDictionary;
+      const inf = node.morphTargetInfluences;
+
+      // --- ARKit 52 blendshapes (Streamoji + most modern avatars) ---
+      // Two-tier drive: phoneme schedule (preferred) → live amplitude (when no schedule).
+      // We deliberately do NOT pulse a synthetic mouth without audio — that just
+      // makes the avatar mouth-flap during the thinking phase before TTS arrives.
+      const isARKit = d.jawOpen !== undefined || d.mouthClose !== undefined || d.eyeBlinkLeft !== undefined;
+      if (isARKit) {
+        const speakingNow = status === "speaking";
+        // Only drive mouth when there is actual audio (schedule frame OR live amplitude).
+        const hasSignal = speakingNow && (arkitTargets || amplitude > 0.02);
+        for (const shape of ARKIT_VISEME_SHAPES) {
+          const idx = d[shape];
+          if (idx === undefined) continue;
+          let target = 0;
+          if (hasSignal) {
+            if (arkitTargets && arkitTargets[shape] !== undefined) {
+              target = arkitTargets[shape];
+            } else if (shape === "jawOpen") {
+              target = amplitude * 0.7;
+            }
+          }
+          inf[idx] = inf[idx] + (target - inf[idx]) * lerpAlpha;
+        }
+        if (d.eyeBlinkLeft !== undefined) inf[d.eyeBlinkLeft] = blinkVal;
+        if (d.eyeBlinkRight !== undefined) inf[d.eyeBlinkRight] = blinkVal;
+        if (d.browDownLeft !== undefined) inf[d.browDownLeft] = expr === "skeptical" ? 0.35 : 0;
+        if (d.browDownRight !== undefined) inf[d.browDownRight] = expr === "skeptical" ? 0.35 : 0;
+        if (d.browInnerUp !== undefined) inf[d.browInnerUp] = expr === "thinking" ? 0.25 : 0;
+        if (!speakingNow) {
+          if (d.mouthSmileLeft !== undefined) inf[d.mouthSmileLeft] = expr === "engaged" ? 0.22 : 0;
+          if (d.mouthSmileRight !== undefined) inf[d.mouthSmileRight] = expr === "engaged" ? 0.22 : 0;
+        }
+        return;
+      }
+
+      // --- Legacy Oculus / RPM `viseme_*` morph targets ---
+      if (activeViseme) {
+        for (const v of VISEMES) {
+          if (d[v] === undefined) continue;
+          const target = v === activeViseme ? 1.0 : 0.0;
+          inf[d[v]] = inf[d[v]] + (target - inf[d[v]]) * lerpAlpha;
+        }
+      } else if (status === "speaking" && amplitude > 0) {
+        for (const v of VISEMES) {
+          if (d[v] === undefined || v === "viseme_aa" || v === "viseme_O") continue;
+          inf[d[v]] = inf[d[v]] + (0 - inf[d[v]]) * lerpAlpha;
+        }
+        if (d.viseme_aa !== undefined) inf[d.viseme_aa] = amplitude;
+        if (d.viseme_O  !== undefined) inf[d.viseme_O]  = amplitude * 0.6;
+      } else {
+        for (const v of VISEMES) {
+          if (d[v] === undefined) continue;
+          inf[d[v]] = inf[d[v]] + (0 - inf[d[v]]) * lerpAlpha;
+        }
+      }
+
+      if (d.eyeBlink_L !== undefined) inf[d.eyeBlink_L] = blinkVal;
+      if (d.eyeBlink_R !== undefined) inf[d.eyeBlink_R] = blinkVal;
+      if (d.browDown_L !== undefined) inf[d.browDown_L] = expr === "skeptical" ? 0.35 : 0;
+      if (d.browDown_R !== undefined) inf[d.browDown_R] = expr === "skeptical" ? 0.35 : 0;
+      if (d.mouthSmile_L !== undefined) inf[d.mouthSmile_L] = expr === "engaged" ? 0.18 : 0;
+      if (d.mouthSmile_R !== undefined) inf[d.mouthSmile_R] = expr === "engaged" ? 0.18 : 0;
+    });
+  });
+
+  return <primitive object={scene} />;
+}
+
+function ProceduralAvatar({ amplitude, persona, status, visemeScheduleRef }) {
+  const rootRef = useRef();
+  const headRef = useRef();
+  const leftEyeRef = useRef();
+  const rightEyeRef = useRef();
+  const leftBrowRef = useRef();
+  const rightBrowRef = useRef();
+  const mouthRef = useRef();
+  const blinkRef = useRef({ next: 2.5, active: false, t0: 0 });
+  const style = pickStyle(persona);
+  const expression = expressionFor(status, persona);
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    const blink = blinkRef.current;
+    const speaking = status === "speaking";
+    const listening = status === "listening";
+    const thinking = status === "thinking";
+    let blinkScale = 1;
+
+    if (!blink.active && t > blink.next) { blink.active = true; blink.t0 = t; }
+    if (blink.active) {
+      const td = t - blink.t0;
+      if (td < 0.07) blinkScale = 1 - td / 0.07;
+      else if (td < 0.17) blinkScale = (td - 0.07) / 0.10;
+      else { blink.active = false; blink.next = t + 2.4 + Math.random() * 2.2; }
+    }
+
+    if (rootRef.current) {
+      rootRef.current.position.y = Math.sin(t * 0.8) * 0.02;
+      rootRef.current.rotation.y = Math.sin(t * (listening ? 0.9 : 0.35)) * (listening ? 0.08 : 0.04);
+      rootRef.current.rotation.z = thinking ? Math.sin(t * 1.4) * 0.02 : 0;
+    }
+    if (headRef.current) {
+      headRef.current.rotation.x = expression === "skeptical" ? -0.03 : 0;
+      headRef.current.rotation.y = listening ? Math.sin(t * 1.6) * 0.025 : Math.sin(t * 0.55) * 0.012;
+      headRef.current.rotation.z = expression === "skeptical" ? -0.045 : expression === "engaged" || expression === "positive" ? 0.025 : 0;
+    }
+    const gaze = Math.sin(t * 0.7) * 0.018 + Math.sin(t * 2.1) * 0.006;
+    if (leftEyeRef.current) {
+      leftEyeRef.current.position.x = -0.12 + gaze;
+      leftEyeRef.current.scale.y = (thinking ? 0.75 : 1) * blinkScale;
+    }
+    if (rightEyeRef.current) {
+      rightEyeRef.current.position.x = 0.12 + gaze;
+      rightEyeRef.current.scale.y = (thinking ? 0.75 : 1) * blinkScale;
+    }
+    if (leftBrowRef.current && rightBrowRef.current) {
+      const skeptical = expression === "skeptical";
+      const engaged = expression === "engaged" || expression === "positive";
+      leftBrowRef.current.rotation.z = skeptical ? -0.26 : engaged ? 0.12 : -0.06;
+      rightBrowRef.current.rotation.z = skeptical ? 0.26 : engaged ? -0.12 : 0.06;
+      leftBrowRef.current.position.y = skeptical ? 1.48 : engaged ? 1.51 : 1.49;
+      rightBrowRef.current.position.y = skeptical ? 1.48 : engaged ? 1.51 : 1.49;
+    }
+    if (mouthRef.current) {
+      const visemeOpen = speaking ? visemeOpennessFromSchedule(visemeScheduleRef) : null;
+      const target = speaking
+        ? (visemeOpen !== null ? visemeOpen : amplitude)
+        : 0;
+      // smooth toward target so the mouth moves rather than snapping
+      const prev = mouthRef.current.userData.open ?? 0;
+      const open = prev + (target - prev) * 0.35;
+      mouthRef.current.userData.open = open;
+      mouthRef.current.scale.x = (expression === "engaged" || expression === "positive") && !speaking ? 1.25 : 0.9;
+      mouthRef.current.scale.y = 0.28 + open * 2.3;
+      mouthRef.current.position.y = 1.23 - open * 0.035;
+    }
+  });
+
+  return (
+    <group ref={rootRef} position={[0, -0.15, 0]}>
+      <mesh position={[0, 0.62, 0]}>
+        <capsuleGeometry args={[0.34, 0.72, 12, 24]} />
+        <meshStandardMaterial color={style.coat} roughness={0.48} metalness={0.04} />
+      </mesh>
+      <mesh position={[0, 0.78, 0.16]} scale={[0.7, 0.9, 0.2]}>
+        <sphereGeometry args={[0.22, 24, 12]} />
+        <meshStandardMaterial color={style.shirt} roughness={0.5} />
+      </mesh>
+
+      <group ref={headRef}>
+        <mesh position={[0, 1.32, 0]}>
+          <sphereGeometry args={[0.33, 48, 32]} />
+          <meshStandardMaterial color={style.skin} roughness={0.6} />
+        </mesh>
+        <mesh position={[0, 1.63, -0.015]} scale={style.hairScale}>
+          <sphereGeometry args={[0.34, 48, 24]} />
+          <meshStandardMaterial color={style.hair} roughness={0.72} />
+        </mesh>
+        <mesh position={[0, 1.09, 0]}>
+          <cylinderGeometry args={[0.16, 0.2, 0.22, 32]} />
+          <meshStandardMaterial color={style.skin} roughness={0.62} />
+        </mesh>
+
+        <mesh ref={leftEyeRef} position={[-0.12, 1.38, 0.28]}>
+          <sphereGeometry args={[0.035, 18, 12]} />
+          <meshStandardMaterial color="#141820" />
+        </mesh>
+        <mesh ref={rightEyeRef} position={[0.12, 1.38, 0.28]}>
+          <sphereGeometry args={[0.035, 18, 12]} />
+          <meshStandardMaterial color="#141820" />
+        </mesh>
+        <mesh ref={leftBrowRef} position={[-0.12, 1.49, 0.3]} scale={[1.4, 0.18, 0.16]}>
+          <boxGeometry args={[0.1, 0.035, 0.025]} />
+          <meshStandardMaterial color={style.hair} roughness={0.65} />
+        </mesh>
+        <mesh ref={rightBrowRef} position={[0.12, 1.49, 0.3]} scale={[1.4, 0.18, 0.16]}>
+          <boxGeometry args={[0.1, 0.035, 0.025]} />
+          <meshStandardMaterial color={style.hair} roughness={0.65} />
+        </mesh>
+        {style.glasses && (
+          <group position={[0, 1.38, 0.305]}>
+            <mesh position={[-0.12, 0, 0]} scale={[1.2, 0.78, 0.08]}>
+              <torusGeometry args={[0.055, 0.006, 8, 24]} />
+              <meshStandardMaterial color="#27313d" roughness={0.35} />
+            </mesh>
+            <mesh position={[0.12, 0, 0]} scale={[1.2, 0.78, 0.08]}>
+              <torusGeometry args={[0.055, 0.006, 8, 24]} />
+              <meshStandardMaterial color="#27313d" roughness={0.35} />
+            </mesh>
+            <mesh position={[0, 0, 0]} scale={[1, 0.2, 0.2]}>
+              <boxGeometry args={[0.12, 0.01, 0.01]} />
+              <meshStandardMaterial color="#27313d" roughness={0.35} />
+            </mesh>
+          </group>
+        )}
+        <mesh ref={mouthRef} position={[0, 1.23, 0.29]} scale={[0.9, 0.28, 0.45]}>
+          <sphereGeometry args={[0.07, 24, 12]} />
+          <meshStandardMaterial color="#2a1220" roughness={0.45} />
+        </mesh>
+      </group>
+
+      <mesh position={[-0.43, 0.66, 0]} rotation={[0, 0, -0.32]}>
+        <capsuleGeometry args={[0.085, 0.62, 8, 18]} />
+        <meshStandardMaterial color={style.skin} roughness={0.58} />
+      </mesh>
+      <mesh position={[0.43, 0.66, 0]} rotation={[0, 0, 0.32]}>
+        <capsuleGeometry args={[0.085, 0.62, 8, 18]} />
+        <meshStandardMaterial color={style.skin} roughness={0.58} />
+      </mesh>
+
+      <mesh position={[-0.14, -0.1, 0]}>
+        <capsuleGeometry args={[0.105, 0.62, 8, 18]} />
+        <meshStandardMaterial color="#1e2836" roughness={0.54} />
+      </mesh>
+      <mesh position={[0.14, -0.1, 0]}>
+        <capsuleGeometry args={[0.105, 0.62, 8, 18]} />
+        <meshStandardMaterial color="#1e2836" roughness={0.54} />
+      </mesh>
+
+      <mesh position={[0, -0.45, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.72, 64]} />
+        <meshStandardMaterial color="#11141c" transparent opacity={0.32} />
+      </mesh>
+    </group>
+  );
+}
+
+// Half-body framing for full-body Streamoji avatars: head + torso visible, hands out of frame.
+// Streamoji humanoid: feet at y≈0, hip y≈1.0, chest y≈1.35, head y≈1.6.
+function CameraRig({ developerControls }) {
+  useFrame(({ camera }) => {
+    if (developerControls) return;
+    camera.position.set(0, 1.5, 2.2);
+    camera.lookAt(0, 1.4, 0);
+  });
+  return null;
+}
+
+// Catches useGLTF load errors and falls back to placeholder.
+// Re-keyed by url so a new persona retries even after a prior failure.
+class AvatarErrorBoundary extends Component {
+  constructor(props) { super(props); this.state = { failed: false }; }
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error) {
+    console.error("[AvatarScene] GLB load/render failed — falling back to procedural.", error);
+  }
+  render() {
+    if (this.state.failed) {
+      return (
+        <ProceduralAvatar
+          amplitude={this.props.amplitude}
+          persona={this.props.persona}
+          status={this.props.status}
+          visemeScheduleRef={this.props.visemeScheduleRef}
+        />
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export function AvatarScene({
+  avatarUrl = null,
+  amplitude = 0,
+  persona = null,
+  status = "idle",
+  visemeScheduleRef = null,
+  developerControls = false,
+}) {
+  const renderableAvatarUrl = useRenderableAvatarUrl(avatarUrl);
+
+  return (
+    <Canvas
+      camera={{ position: [0, 1.5, 2.2], fov: 28 }}
+      style={{ width: "100%", height: "100%" }}
+    >
+      <CameraRig developerControls={developerControls} />
+      <ambientLight intensity={0.6} />
+      <directionalLight position={[2, 4, 2]} intensity={1.2} />
+      <Environment preset="studio" />
+
+      {renderableAvatarUrl ? (
+        <AvatarErrorBoundary
+          key={renderableAvatarUrl}
+          amplitude={amplitude}
+          persona={persona}
+          status={status}
+          visemeScheduleRef={visemeScheduleRef}
+        >
+          <Suspense fallback={<ProceduralAvatar amplitude={amplitude} persona={persona} status={status} visemeScheduleRef={visemeScheduleRef} />}>
+            <AvatarModel
+              url={renderableAvatarUrl}
+              amplitude={amplitude}
+              status={status}
+              persona={persona}
+              visemeScheduleRef={visemeScheduleRef}
+            />
+          </Suspense>
+        </AvatarErrorBoundary>
+      ) : (
+        <ProceduralAvatar amplitude={amplitude} persona={persona} status={status} visemeScheduleRef={visemeScheduleRef} />
+      )}
+
+      {developerControls && (
+        <OrbitControls
+          enablePan={false}
+          minDistance={0.8}
+          maxDistance={4}
+          target={[0, 1.5, 0]}
+        />
+      )}
+    </Canvas>
+  );
+}
