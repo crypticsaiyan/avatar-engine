@@ -1,8 +1,8 @@
 # Architecture Diagram
 
-The full system architecture is available as an interactive Excalidraw diagram:
+The full system architecture diagram is in the repo:
 
-**[Open in Excalidraw (editable)](https://excalidraw.com/#json=dWqmvlRB3kRPkVFwicTNg,nmYX3XvkTG5WE9C1iM8I-w)**
+**[View architecture SVG](../assets/arch.svg)**
 
 ## What the diagram shows
 
