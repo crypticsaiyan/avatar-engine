@@ -53,7 +53,7 @@ the GLB; only colors can be changed without regenerating.
 
 The generated GLBs are also available on Google Drive for easy setup without re-running the Streamoji script:
 
-> **Add the Drive link here before submission.**
+[Google Drive - Avatar GLBs](https://drive.google.com/drive/u/0/folders/1J7OizxlbH1bwUHmAoGDT691xZH1dWWnU)
 
 Download all four `.glb` files and place them in this directory (`frontend/public/avatars/`).
 
