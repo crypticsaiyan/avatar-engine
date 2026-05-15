@@ -242,7 +242,14 @@ export function useRealtimeSession({
       wsRef.current = ws;
 
       ws.onopen = () => { if (!cancelled) setConnected(true); };
-      ws.onclose = () => { if (!cancelled) setConnected(false); };
+      ws.onclose = (ev) => {
+        if (cancelled) return;
+        setConnected(false);
+        // Abnormal close (not user-initiated) — reconnect after 1.5s.
+        if (ev.code !== 1000 && ev.code !== 4404) {
+          setTimeout(() => { if (!cancelled) connect(); }, 1500);
+        }
+      };
       ws.onerror = () => {
         const message = "Realtime websocket failed";
         setError(message);
@@ -250,6 +257,10 @@ export function useRealtimeSession({
       };
       ws.onmessage = (message) => {
         const evt = JSON.parse(message.data);
+        if (evt.type === "ping") {
+          ws.send(JSON.stringify({ type: "pong" }));
+          return;
+        }
         if (evt.type === "session.ready") {
           setSessionInfo(evt);
         } else if (evt.type === "transcript.final") {

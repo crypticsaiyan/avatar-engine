@@ -21,6 +21,87 @@ from visemes import build_schedule
 
 router = APIRouter(prefix="/v1", tags=["v1"])
 
+# ---------------------------------------------------------------------------
+# TTS text normalization — convert clinical/medical abbreviations and acronyms
+# into pronunciable forms before sending to Cartesia so they aren't read
+# letter-by-letter.
+# ---------------------------------------------------------------------------
+_ACRONYM_MAP: dict[str, str] = {
+    # Trial names
+    "KEYNOTE-024": "keynote zero twenty four",
+    "KEYNOTE-189": "keynote one eighty nine",
+    "KEYNOTE-407": "keynote four oh seven",
+    "KEYNOTE-522": "keynote five twenty two",
+    "CHECKMATE-816": "checkmate eight sixteen",
+    "CHECKMATE-9LA": "checkmate nine L A",
+    "PACIFIC": "pacific",
+    "FLAURA": "flaura",
+    "ADAURA": "adaura",
+    "ALEX": "alex",
+    "ALESIA": "alesia",
+    "CROWN": "crown",
+    # Genes / biomarkers
+    "EGFR": "E G F R",
+    "ALK": "A L K",
+    "ROS1": "R O S 1",
+    "KRAS": "K RAS",
+    "BRAF": "B RAF",
+    "MET": "met",
+    "NTRK": "N T R K",
+    "PD-L1": "P D L 1",
+    "PDL1": "P D L 1",
+    "HER2": "her two",
+    "BRCA": "B R C A",
+    "BRCA1": "B R C A 1",
+    "BRCA2": "B R C A 2",
+    "MSI-H": "M S I high",
+    "dMMR": "d M M R",
+    "TMB": "T M B",
+    # Drug classes / terms
+    "NSCLC": "N S C L C",
+    "SCLC": "S C L C",
+    "OS": "overall survival",
+    "PFS": "progression free survival",
+    "ORR": "objective response rate",
+    "DFS": "disease free survival",
+    "pCR": "pathological complete response",
+    "CR": "complete response",
+    "PR": "partial response",
+    "SD": "stable disease",
+    "TKI": "T K I",
+    "ICI": "I C I",
+    "CAR-T": "car T",
+    "ADC": "A D C",
+    "IV": "intravenous",
+    "SQ": "subcutaneous",
+    "QD": "once daily",
+    "BID": "twice daily",
+    "TID": "three times daily",
+    "QOD": "every other day",
+    "mg": "milligrams",
+    "μg": "micrograms",
+    "mL": "milliliters",
+    # Organizations
+    "FDA": "F D A",
+    "EMA": "E M A",
+    "NCCN": "N C C N",
+    "ASCO": "asco",
+    "ESMO": "esmo",
+    "WHO": "W H O",
+}
+
+# Compiled substitution list: longest matches first to avoid partial clobber.
+_NORM_SUBS = sorted(_ACRONYM_MAP.items(), key=lambda x: -len(x[0]))
+
+
+def _normalize_for_tts(text: str) -> str:
+    """Replace medical acronyms with pronunciable expansions."""
+    for abbr, expansion in _NORM_SUBS:
+        # Word-boundary match, case-sensitive for all-caps terms.
+        text = re.sub(r'(?<!\w)' + re.escape(abbr) + r'(?!\w)', expansion, text)
+    return text
+
+
 # Sentence boundaries (full stop / question / exclamation, optional close-quote, then whitespace).
 SENTENCE_END_RE = re.compile(r'[.!?]["\']?\s')
 # Clause boundaries (comma / semicolon / colon, then whitespace). Splitting on
@@ -496,7 +577,7 @@ async def _process_turn(
         prev_done = sentence_done_events[-1] if sentence_done_events else None
         sentence_done_events.append(my_done)
         sentence_tasks.append(asyncio.create_task(_stream_tts_sentence(
-            send_lock, websocket, session, turn, sentence, idx,
+            send_lock, websocket, session, turn, _normalize_for_tts(sentence), idx,
             prev_done, my_done, cancel_evt,
         )))
 
@@ -642,10 +723,25 @@ async def session_stream(websocket: WebSocket, session_id: str):
     if session.options.get("prewarm", True):
         await websocket.send_json({"type": "avatar.state", "state": "idle", "prewarmed": True})
 
+    # Keepalive: send a ping every 20s so idle connections aren't dropped by
+    # the OS or browser (default TCP idle timeout is ~30-60s).
+    async def _keepalive():
+        try:
+            while True:
+                await asyncio.sleep(20)
+                await _send(send_lock, websocket, {"type": "ping"})
+        except (asyncio.CancelledError, Exception):
+            pass
+
+    keepalive_task = asyncio.create_task(_keepalive())
+
     try:
         while True:
             evt = await websocket.receive_json()
             evt_type = evt.get("type")
+
+            if evt_type == "pong":
+                continue
 
             if evt_type == "text.send":
                 text = (evt.get("text") or "").strip()
@@ -697,5 +793,6 @@ async def session_stream(websocket: WebSocket, session_id: str):
         if active_task and not active_task.done():
             active_task.cancel()
     finally:
+        keepalive_task.cancel()
         if active_task and not active_task.done():
             active_task.cancel()
