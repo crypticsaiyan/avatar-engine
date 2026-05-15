@@ -26,7 +26,7 @@ The demo covers: persona switch mid-session, on-screen latency HUD, barge-in int
 
 ![Landing](assets/landing.png)
 
-Proxa Avatar Engine lets a sales representative speak to a simulated healthcare professional (HCP) in the browser. The app transcribes the rep's voice, streams a persona-driven LLM response, synthesizes speech, and drives a real-time WebGL avatar with phoneme-timed lip sync, head/eye motion, persona-specific expressions, and barge-in interruption — all within a 300ms latency budget.
+Proxa Avatar Engine lets a sales representative speak to a simulated healthcare professional (HCP) in the browser. The app transcribes the rep's voice, streams a persona-driven LLM response, synthesizes speech, and drives a real-time WebGL avatar with phoneme-timed lip sync, head/eye motion, persona-specific expressions, and barge-in interruption - all within a 300ms latency budget.
 
 ![Interactive Session](assets/interactive.png)
 
@@ -54,7 +54,7 @@ Proxa Avatar Engine lets a sales representative speak to a simulated healthcare 
 | Persona config | **JSON** | `personas/` folder. Each file defines name, role, mood, system prompt, and avatar URL. |
 | Session state | **Multi-turn** | Full conversation history maintained client-side, sent to LLM each turn. 15+ turns tested. |
 | Mobile | **iOS + Android** | Responsive UI. Deepgram + Groq Whisper fallback for Safari. Audio primed on first gesture. |
-| Docker | **Compose** | `docker/docker-compose.yml` — backend + frontend in one command. |
+| Docker | **Compose** | `docker/docker-compose.yml` - backend + frontend in one command. |
 | Embeddable SDK | **ESM + CJS bundles** | `npm run build:lib` produces `dist-lib/`. Drop-in `<ProxaAvatar />` component + `useProxaSession` hook. |
 
 ---
@@ -65,7 +65,7 @@ Proxa Avatar Engine lets a sales representative speak to a simulated healthcare 
 Browser mic
     │ Web Speech API / Deepgram WS
     ▼
-FastAPI backend  (/v1/sessions/{id}/stream — bidirectional WS)
+FastAPI backend  (/v1/sessions/{id}/stream - bidirectional WS)
     ├─► Groq Llama 3.3 70B      streaming LLM tokens
     ├─► Cartesia Sonic-2        streaming TTS + word timestamps → viseme schedule
     └─► Groq Whisper Large v3   STT fallback (iOS Safari)
@@ -76,7 +76,7 @@ Browser (React + React Three Fiber)
     └─ Streamoji GLB avatar     ARKit 52 blendshapes, Mixamo rig
 ```
 
-No vendor key reaches the client — all API calls go through the FastAPI backend.
+No vendor key reaches the client - all API calls go through the FastAPI backend.
 
 ![Architecture](assets/arch.svg)
 
@@ -155,9 +155,9 @@ docker compose up --build
 
 ## Avatars
 
-The app supports two rendering paths behind an error boundary + Suspense fallback — the demo never breaks on a missing GLB.
+The app supports two rendering paths behind an error boundary + Suspense fallback - the demo never breaks on a missing GLB.
 
-**Path 1 — Streamoji GLBs (preferred):**  
+**Path 1 - Streamoji GLBs (preferred):**  
 Drop `dr_chen.glb`, `dr_morrison.glb`, `dr_patel.glb`, `dr_williams.glb` into `frontend/public/avatars/`.
 
 **Download pre-built GLBs (Google Drive):**  
@@ -171,7 +171,7 @@ node scripts/generate_streamoji_avatars.mjs
 
 Required export settings: **ARKit Blendshapes + Oculus Visemes**. See [`frontend/public/avatars/README.md`](frontend/public/avatars/README.md) for per-persona appearance specs and morph target checklist.
 
-**Path 2 — Procedural Three.js fallback:**  
+**Path 2 - Procedural Three.js fallback:**  
 Automatically used when a GLB is missing or fails to load. Mouth, blink, and expression all work via bone/scale animation. Reliable for demo recording when external model hosts are unavailable.
 
 ---

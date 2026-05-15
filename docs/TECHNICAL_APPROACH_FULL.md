@@ -49,7 +49,7 @@ Persona-specific expression bias is layered on top of the viseme driver: skeptic
 
 ## Barge-In
 
-`useBargeIn` opens a dedicated `getUserMedia` stream only while `avatarStatus === 'speaking'`. An `AnalyserNode` polls RMS energy on the vocal-range FFT bins at 60Hz. RMS above threshold for 140ms calls `abortPlayback()` — which pauses the current audio, clears the sentence queue, disconnects the analyser source, and re-engages STT in a single tick. Echo cancellation, noise suppression, and AGC are requested on the mic constraint; a headset is recommended in the demo to prevent the avatar's own playback from self-triggering.
+`useBargeIn` opens a dedicated `getUserMedia` stream only while `avatarStatus === 'speaking'`. An `AnalyserNode` polls RMS energy on the vocal-range FFT bins at 60Hz. RMS above threshold for 140ms calls `abortPlayback()` - which pauses the current audio, clears the sentence queue, disconnects the analyser source, and re-engages STT in a single tick. Echo cancellation, noise suppression, and AGC are requested on the mic constraint; a headset is recommended in the demo to prevent the avatar's own playback from self-triggering.
 
 ## Latency Strategy
 
@@ -83,8 +83,8 @@ The v1 API adds a durable integration boundary for Proxa Echo:
 Personas are JSON files in `personas/`. Fields:
 
 - `id`, `name`, `role`, `specialty`, `personality`, `mood`
-- `avatarUrl` — relative path to local GLB (e.g. `/avatars/dr_chen.glb`) or `null` for procedural fallback
-- `voiceId` — Cartesia voice ID (overrides the global `CARTESIA_VOICE_ID` env var for this persona)
+- `avatarUrl` - relative path to local GLB (e.g. `/avatars/dr_chen.glb`) or `null` for procedural fallback
+- `voiceId` - Cartesia voice ID (overrides the global `CARTESIA_VOICE_ID` env var for this persona)
 - `systemPrompt` injected as the LLM system message each turn
 
 The backend preserves multi-turn conversation history (sent with every `/chat` request).
@@ -98,7 +98,7 @@ The backend preserves multi-turn conversation history (sent with every `/chat` r
 - Use WebSocket (not SSE) for LLM streaming: bidirectional transport enables `turn.cancel` barge-in, `input_audio.append` server-side STT, and metrics pushes over the same connection.
 - Keep TTS behind the backend so voice providers can be swapped without changing the frontend API.
 - Map IPA → Oculus viseme groups on the backend so the frontend driver stays a pure renderer.
-- Distribute visemes by weighted duration rather than uniform slicing — vowels hold longer than plosives.
+- Distribute visemes by weighted duration rather than uniform slicing - vowels hold longer than plosives.
 - Run barge-in on a dedicated mic stream so it never contends with STT recording.
 - Keep procedural fallback avatars so the demo survives a model-host outage.
 

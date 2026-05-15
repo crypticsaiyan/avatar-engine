@@ -4,7 +4,7 @@ This document satisfies the hackathon submission requirement for **documentation
 
 ## Summary
 
-Proxa Avatar Engine ships under the **MIT License** (see [`LICENSE`](../LICENSE)). All runtime libraries it bundles are MIT/Apache/BSD compatible. External APIs (Cartesia, Groq, Anthropic, Streamoji, OpenAI) are commercial services — Proxa Labs uses them under their own customer agreements; **no vendor API keys ship with this repository**.
+Proxa Avatar Engine ships under the **MIT License** (see [`LICENSE`](../LICENSE)). All runtime libraries it bundles are MIT/Apache/BSD compatible. External APIs (Cartesia, Groq, Anthropic, Streamoji, OpenAI) are commercial services - Proxa Labs uses them under their own customer agreements; **no vendor API keys ship with this repository**.
 
 ---
 
@@ -18,7 +18,7 @@ Proxa Avatar Engine ships under the **MIT License** (see [`LICENSE`](../LICENSE)
 | **Anthropic Claude (optional)** | Alternative LLM provider. Drop-in via `LLM_PROVIDER=anthropic`. | `claude-sonnet-4-20250514` (default) | [Anthropic commercial terms](https://www.anthropic.com/legal/commercial-terms) | Yes, under Anthropic's commercial agreement. |
 | **OpenRouter (optional)** | Alternative LLM gateway. | `meta-llama/llama-3.3-70b-instruct` (default) | [openrouter.ai terms](https://openrouter.ai/terms) | Yes. |
 | **OpenAI Whisper (optional)** | Alternative STT fallback. Configurable via `OPENAI_TRANSCRIBE_MODEL`. | `gpt-4o-mini-transcribe` | [OpenAI business terms](https://openai.com/policies/business-terms) | Yes. |
-| **Streamoji** | Source of the four HCP GLB avatars under `frontend/public/avatars/`. ARKit 52 blendshapes. | [avatars.streamoji.com](https://avatars.streamoji.com) developer console API | [Streamoji commercial terms](https://avatars.streamoji.com/terms) | Yes, under Streamoji's commercial agreement. GLBs are pre-baked — no runtime call to Streamoji is required. |
+| **Streamoji** | Source of the four HCP GLB avatars under `frontend/public/avatars/`. ARKit 52 blendshapes. | [avatars.streamoji.com](https://avatars.streamoji.com) developer console API | [Streamoji commercial terms](https://avatars.streamoji.com/terms) | Yes, under Streamoji's commercial agreement. GLBs are pre-baked - no runtime call to Streamoji is required. |
 
 ## 2. Self-Hostable Open-Source Models
 
@@ -62,5 +62,5 @@ The `.png` files in the repository root and `frontend/public/` are screenshots a
 
 - **No vendor API keys are committed.** `.env` is gitignored; `.env.example` shows the required variables.
 - **All vendor calls are server-side.** The browser never holds a Cartesia, Groq, Anthropic, OpenAI, or Streamoji credential.
-- **CORS** defaults to `*` for development — production deployments must set `ALLOWED_ORIGINS` to an explicit allowlist.
+- **CORS** defaults to `*` for development - production deployments must set `ALLOWED_ORIGINS` to an explicit allowlist.
 - **PHI / patient data:** Proxa Echo's HCP roleplay does not transmit real patient data. Sales reps speak in hypothetical scenarios. If Proxa Labs needs to pass real PHI through this engine, the LLM provider must be replaced with a HIPAA-eligible endpoint (Anthropic on AWS Bedrock or Azure OpenAI) and a BAA executed.

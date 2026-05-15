@@ -1,12 +1,12 @@
-# Proxa Avatar Engine — Integration Guide
+# Proxa Avatar Engine - Integration Guide
 
 How a host application (e.g. Proxa Echo) embeds the avatar engine end-to-end. This document maps to the **Integration Quality** judging criterion (20%).
 
 The engine ships in three integration modes, in increasing order of control:
 
-1. **Drop-in component** — `<ProxaAvatar persona apiBase />` does everything.
-2. **Headless hook** — `useProxaSession()` exposes the state machine; you bring your own UI.
-3. **Raw WebSocket protocol** — speak the wire protocol directly from any client.
+1. **Drop-in component** - `<ProxaAvatar persona apiBase />` does everything.
+2. **Headless hook** - `useProxaSession()` exposes the state machine; you bring your own UI.
+3. **Raw WebSocket protocol** - speak the wire protocol directly from any client.
 
 ---
 
@@ -37,7 +37,7 @@ const drChen = {
   name: "Dr. Lisa Chen",
   systemPrompt: "You are Dr. Lisa Chen, a skeptical interventional cardiologist...",
   avatarUrl: "/avatars/dr_chen.glb",
-  voiceId: "62ae83ad-4f6a-430b-af41-a9bede9286ca", // Cartesia voice ID — get from play.cartesia.ai
+  voiceId: "62ae83ad-4f6a-430b-af41-a9bede9286ca", // Cartesia voice ID - get from play.cartesia.ai
 };
 
 export default function RoleplayPage() {
@@ -133,14 +133,14 @@ The backend is a single FastAPI service. Required environment variables (see [`.
 | Variable | Default | Purpose |
 |---|---|---|
 | `LLM_PROVIDER` | `groq` | One of `groq`, `anthropic`, `openrouter`, `openai` |
-| `GROQ_API_KEY` / `ANTHROPIC_API_KEY` / … | — | Provider key for the chosen LLM |
+| `GROQ_API_KEY` / `ANTHROPIC_API_KEY` / … | - | Provider key for the chosen LLM |
 | `LLM_MODEL` | provider default | Override model id |
-| `CARTESIA_API_KEY` | — | Required for the primary TTS path |
+| `CARTESIA_API_KEY` | - | Required for the primary TTS path |
 | `CARTESIA_VOICE_ID` | `db6b0ed5-…` | Default voice when persona has no `voiceId` |
 | `CARTESIA_MODEL_ID` | `sonic-2` | TTS model |
-| `DEEPGRAM_API_KEY` | — | Deepgram Nova-3 streaming STT (recommended; lowest post-release latency) |
+| `DEEPGRAM_API_KEY` | - | Deepgram Nova-3 streaming STT (recommended; lowest post-release latency) |
 | `DEEPGRAM_ENDPOINTING_MS` | `100` | Trailing-silence ms before Deepgram fires `is_final`; increase to 300+ if you see false-final fragmentation |
-| `OPENAI_API_KEY` | — | Optional Groq Whisper STT fallback for iOS Safari |
+| `OPENAI_API_KEY` | - | Optional Groq Whisper STT fallback for iOS Safari |
 | `GROQ_TRANSCRIBE_MODEL` | `whisper-large-v3-turbo` | STT model for the `/transcribe` fallback endpoint |
 | `KOKORO_URL` | `http://localhost:8880` | Self-hosted TTS fallback |
 | `ALLOWED_ORIGINS` | `*` | **Set to an explicit allowlist in production.** |
@@ -189,7 +189,7 @@ turn.complete          → final assistant text
 avatar.state:idle      → done
 ```
 
-Cancel mid-turn with `{"type":"turn.cancel"}` — server cancels the in-flight LLM/TTS tasks and emits `turn.cancelled` within ~150 ms.
+Cancel mid-turn with `{"type":"turn.cancel"}` - server cancels the in-flight LLM/TTS tasks and emits `turn.cancelled` within ~150 ms.
 
 ---
 
@@ -206,7 +206,7 @@ onMetric(metric: {
 });
 ```
 
-Server-side, `GET /v1/sessions/{id}/metrics` returns the same payload for any session — useful for end-of-session quality scoring or batch regression tracking.
+Server-side, `GET /v1/sessions/{id}/metrics` returns the same payload for any session - useful for end-of-session quality scoring or batch regression tracking.
 
 ---
 
@@ -222,7 +222,7 @@ If Proxa Echo is currently calling a third-party video-generation API per turn, 
 | Closed avatar set | Any GLB with Oculus or ARKit blendshapes |
 | One-way video, no barge-in | Real-time bidirectional, ~150 ms barge-in |
 
-The minimum viable swap replaces the host app's "play video" component with `<ProxaAvatar />` — the LLM, persona, and session-state contracts on the host side stay identical.
+The minimum viable swap replaces the host app's "play video" component with `<ProxaAvatar />` - the LLM, persona, and session-state contracts on the host side stay identical.
 
 ---
 
