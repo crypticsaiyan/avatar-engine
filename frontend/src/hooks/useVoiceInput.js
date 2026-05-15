@@ -305,6 +305,9 @@ export function useVoiceInput({ onFinalTranscript, onInterimTranscript, engine =
 
   const stopListening = useCallback(() => {
     if (!listening) return;
+    // Reset timer here so sttLatencyMs = time from speech-end to transcript,
+    // not total speaking duration.
+    startedAtRef.current = performance.now();
     if (useDeepgram) {
       stopDeepgramStream();
       return;

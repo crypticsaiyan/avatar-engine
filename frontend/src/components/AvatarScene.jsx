@@ -14,8 +14,10 @@ const AVATAR_STYLES = {
   dr_chen: {
     skin: "#d8a47f",
     hair: "#171a20",
-    coat: "#2f5d72",
-    shirt: "#dce8ef",
+    coat: "#1a3a5c",   // navy lab coat
+    pants: "#1f2937",  // dark charcoal trousers
+    shirt: "#f0f0f0",  // clean white undershirt/cuffs
+    shoes: "#1a1a1a",
     glasses: true,
     hairScale: [1.05, 0.5, 0.86],
     expression: "skeptical",
@@ -23,8 +25,10 @@ const AVATAR_STYLES = {
   dr_morrison: {
     skin: "#e3b88e",
     hair: "#6e5a48",
-    coat: "#4d6570",
-    shirt: "#d8e3df",
+    coat: "#4a4a4a",   // charcoal jacket
+    pants: "#6b5a3e",  // warm tan/khaki trousers
+    shirt: "#d0ccc8",  // off-white shirt
+    shoes: "#2c1f14",
     glasses: false,
     hairScale: [0.92, 0.42, 0.82],
     expression: "busy",
@@ -32,17 +36,32 @@ const AVATAR_STYLES = {
   dr_patel: {
     skin: "#b87957",
     hair: "#1d1716",
-    coat: "#34516c",
-    shirt: "#e5ded2",
+    coat: "#6b2737",   // burgundy lab coat
+    pants: "#2d2d3a",  // near-black trousers
+    shirt: "#e8ddd0",  // warm cream shirt
+    shoes: "#111111",
     glasses: true,
     hairScale: [0.88, 0.48, 0.78],
     expression: "engaged",
+  },
+  dr_williams: {
+    skin: "#d4a07a",
+    hair: "#8b4513",
+    coat: "#1e5945",   // hunter green surgical coat
+    pants: "#1a3a2e",  // deep green scrub trousers
+    shirt: "#e8f0e8",  // light mint undershirt
+    shoes: "#1a1a1a",
+    glasses: false,
+    hairScale: [1.08, 0.52, 0.9],
+    expression: "positive",
   },
   default: {
     skin: "#d8a47f",
     hair: "#222833",
     coat: "#2f5d72",
+    pants: "#1f2937",
     shirt: "#dce8ef",
+    shoes: "#1a1a1a",
     glasses: false,
     hairScale: [1.03, 0.55, 0.86],
     expression: "neutral",
@@ -280,15 +299,25 @@ function AvatarModel({ url, amplitude, status, persona, visemeScheduleRef }) {
       roughness: 0.7, metalness: 0.05,
       clippingPlanes: [HALF_BODY_PLANE],
     });
+    const pantsMat = new MeshStandardMaterial({
+      color: new Color(style.pants || "#1f2937"),
+      roughness: 0.75, metalness: 0.0,
+      clippingPlanes: [HALF_BODY_PLANE],
+    });
     const shirtMat = new MeshStandardMaterial({
       color: new Color(style.shirt || "#dce8ef"),
       roughness: 0.8, metalness: 0.0,
       clippingPlanes: [HALF_BODY_PLANE],
     });
+    const shoesMat = new MeshStandardMaterial({
+      color: new Color(style.shoes || "#1a1a1a"),
+      roughness: 0.6, metalness: 0.1,
+      clippingPlanes: [HALF_BODY_PLANE],
+    });
     const OUTFIT_MAT = {
       Streamoji_Outfit_Top: coatMat,
-      Streamoji_Outfit_Bottom: coatMat,
-      Streamoji_Outfit_Footwear: shirtMat,
+      Streamoji_Outfit_Bottom: pantsMat,
+      Streamoji_Outfit_Footwear: shoesMat,
       Streamoji_Hands: shirtMat,
     };
     scene.traverse((node) => {
@@ -306,7 +335,9 @@ function AvatarModel({ url, amplitude, status, persona, visemeScheduleRef }) {
     });
     return () => {
       coatMat.dispose();
+      pantsMat.dispose();
       shirtMat.dispose();
+      shoesMat.dispose();
       scene.traverse((node) => {
         if (!node.isMesh) return;
         if (node.userData._origMat) {

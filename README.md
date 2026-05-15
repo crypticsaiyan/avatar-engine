@@ -5,13 +5,28 @@ Built for the HackIndia Conversation AI Hackathon 2026 by team RTconvAI.
 
 ## Demo Video
 
-> **Submission note:** Replace this URL with the final 3–5 minute demo before submission.
+> ⚠️ **Submission requirement:** This URL must be replaced with the final 3–5 minute demo before submission. Submissions without a working video link may be disqualified per the hackathon rules.
 
 ```text
 https://www.youtube.com/watch?v=REPLACE_BEFORE_SUBMISSION
 ```
 
 The demo walks through: persona switch mid-session, on-screen latency HUD, **barge-in interruption** (user talks over avatar, audio cuts within ~150ms), **phoneme-timed lip sync** (mouth shapes change with audio content not just loudness), mobile Safari run, and a second tab embedding the `<ProxaAvatar />` SDK bundle in a host app.
+
+## Documentation Index
+
+| Doc | Purpose |
+|---|---|
+| [`TECHNICAL_APPROACH.md`](TECHNICAL_APPROACH.md) | 1–2 page submission write-up (per hackathon spec) |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Pipeline diagram, latency budget, per-turn sequence |
+| [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Latency methodology + measured p50/p95 numbers |
+| [`docs/INTEGRATION_GUIDE.md`](docs/INTEGRATION_GUIDE.md) | How Proxa Echo (or any host app) embeds the engine |
+| [`docs/API_EVENTS.md`](docs/API_EVENTS.md) | REST + WebSocket event contract |
+| [`docs/THIRD_PARTY_LICENSES.md`](docs/THIRD_PARTY_LICENSES.md) | Every external API / model / library + license terms |
+| [`docs/JUDGING_RUBRIC.md`](docs/JUDGING_RUBRIC.md) | Judging-criterion → evidence map |
+| [`docs/SUBMISSION_CHECKLIST.md`](docs/SUBMISSION_CHECKLIST.md) | Pre-submission gates + demo script |
+| [`docs/TECHNICAL_APPROACH_FULL.md`](docs/TECHNICAL_APPROACH_FULL.md) | Long-form technical reference (pipeline, lip sync, barge-in) |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Repo layout + dev workflow |
 
 ## What It Does
 
@@ -199,6 +214,8 @@ The lip-sync driver consumes a per-sentence viseme schedule from `/tts/with-vise
 | **Kokoro FastAPI** | Optional self-hosted TTS fallback | Apache 2.0 |
 | **React, Three.js, React Three Fiber, Drei** | Frontend rendering stack | MIT |
 | **OpenAI Whisper** | Optional STT fallback | Commercial API |
+
+Full licensing details, including bundled MIT/Apache/BSD libraries and avatar asset provenance, are documented in [`docs/THIRD_PARTY_LICENSES.md`](docs/THIRD_PARTY_LICENSES.md).
 
 All vendor calls live behind a single backend so the SDK consumer never embeds keys client-side.
 

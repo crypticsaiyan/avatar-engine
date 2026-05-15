@@ -135,11 +135,17 @@ export function useRealtimeSession({
         durationMs: audioBuf.duration * 1000,
       });
 
+      const chunkReceivedAt = performance.now();
       const t1 = setTimeout(() => {
         setStatus("speaking");
-        if (evt.firstMouthMovementMs) {
-          setLatency((prev) => ({ ...prev, audioStartMs: evt.firstMouthMovementMs }));
-        }
+        // Measure from when transcript arrived (approximated via ttsFirstAudioMs
+        // server timestamp) plus the browser-side scheduling delay.
+        setLatency((prev) => {
+          if (prev.audioStartMs) return prev;
+          const serverToFirstAudio = evt.ttsFirstAudioMs || 0;
+          const browserDelay = Math.round(performance.now() - chunkReceivedAt);
+          return { ...prev, audioStartMs: serverToFirstAudio + browserDelay };
+        });
         startAmpLoop();
       }, msUntilStart);
       speakingTimersRef.current.push(t1);
@@ -250,7 +256,7 @@ export function useRealtimeSession({
           setLatency((prev) => ({
             ...prev,
             ttsFirstAudioMs: prev.ttsFirstAudioMs || evt.ttsFirstAudioMs || evt.generationMs || null,
-            audioStartMs: prev.audioStartMs || evt.firstMouthMovementMs || null,
+            audioStartMs: prev.audioStartMs || null,
           }));
           enqueueAudio(evt);
         } else if (evt.type === "avatar.state") {

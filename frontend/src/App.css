@@ -17,6 +17,16 @@
   --error: #ef4444;
 }
 
+.app-layout.dark {
+  --bg: #0f172a;
+  --surface: #1e293b;
+  --border: #334155;
+  --text: #f8fafc;
+  --text-muted: #94a3b8;
+  --user-bubble: #334155;
+  --avatar-bubble: #1e1b4b;
+}
+
 body {
   font-family: "Inter", system-ui, sans-serif;
 }
@@ -29,6 +39,7 @@ body {
   background: var(--bg);
   color: var(--text);
   overflow: hidden;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 /* Avatar panel */
@@ -37,6 +48,7 @@ body {
   border-right: 1px solid var(--border);
   position: relative;
   overflow: hidden;
+  transition: background-color 0.3s ease, border-color 0.3s ease;
 }
 
 .avatar-hud {
@@ -114,6 +126,7 @@ body {
   flex-direction: column;
   height: 100dvh;
   background: var(--bg);
+  transition: background-color 0.3s ease;
 }
 
 .panel-header {
@@ -166,6 +179,7 @@ body {
   padding: 6px 10px;
   font-size: 0.875rem;
   cursor: pointer;
+  transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease;
 }
 
 .persona-mood {
@@ -195,6 +209,7 @@ body {
   background: var(--user-bubble);
   border-radius: 12px 12px 2px 12px;
   padding: 10px 14px;
+  transition: background-color 0.3s ease;
 }
 
 .message--assistant {
@@ -202,6 +217,7 @@ body {
   background: var(--avatar-bubble);
   border-radius: 12px 12px 12px 2px;
   padding: 10px 14px;
+  transition: background-color 0.3s ease;
 }
 
 .message--interim {

@@ -100,7 +100,15 @@ def demo_reply(persona: dict[str, Any], user_text: str) -> str:
 async def _llm_text_stream(session: SessionRecord, user_text: str):
     provider = (session.provider.get("name") or LLM_PROVIDER or "demo").lower()
     model = session.provider.get("model") or LLM_MODEL
-    api_key = LLM_API_KEY
+    # Resolve key per-provider so GROQ_API_KEY doesn't shadow OPENROUTER_API_KEY.
+    if provider == "openrouter":
+        api_key = os.getenv("OPENROUTER_API_KEY") or LLM_API_KEY
+    elif provider == "groq":
+        api_key = os.getenv("GROQ_API_KEY") or LLM_API_KEY
+    elif provider == "anthropic":
+        api_key = os.getenv("ANTHROPIC_API_KEY") or LLM_API_KEY
+    else:
+        api_key = LLM_API_KEY
     system_prompt = session.persona.get(
         "systemPrompt",
         f"You are {session.persona.get('name', 'an HCP')}. {session.persona.get('personality', '')}",
