@@ -2,6 +2,8 @@
 
 *Conversation AI Hackathon 2026 · Team RTconvAI · 1-2 page submission document*
 
+**Demo video:** [https://youtu.be/-hpTyo_cFFU](https://youtu.be/-hpTyo_cFFU)
+
 > **Long-form companion:** [`docs/TECHNICAL_APPROACH_FULL.md`](docs/TECHNICAL_APPROACH_FULL.md) covers the same material with code-level detail.
 
 ## 1. Goal
