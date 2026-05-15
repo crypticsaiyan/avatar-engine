@@ -27,12 +27,12 @@ Measured on local dev with Cartesia Sonic-2 + Groq Llama-3.3-70B + Streamoji GLB
 
 | Stage | Typical | Notes |
 | --- | --- | --- |
-| STT (final transcript) | 120–180 ms | Web Speech (Chrome) / Groq Whisper (Safari) |
-| LLM first token | 90–160 ms | Groq Llama 3.3 70B, streaming |
-| TTS first byte | 180–250 ms | Cartesia SSE, first sentence |
-| Audio decode + WebAudio wiring | 20–40 ms | `MediaElementSource → AnalyserNode → destination` |
+| STT (final transcript) | 120-180 ms | Web Speech (Chrome) / Groq Whisper (Safari) |
+| LLM first token | 90-160 ms | Groq Llama 3.3 70B, streaming |
+| TTS first byte | 180-250 ms | Cartesia SSE, first sentence |
+| Audio decode + WebAudio wiring | 20-40 ms | `MediaElementSource → AnalyserNode → destination` |
 | Browser paint of first viseme | 16 ms | one rAF |
-| **End-to-end (first sentence)** | **≈ 430–650 ms** | sub-300ms is reachable on partial transcripts (future work) |
+| **End-to-end (first sentence)** | **~ 430-650 ms** | sub-300ms is reachable on partial transcripts (future work) |
 
 Subsequent sentences play with zero perceived gap because backend generates them in parallel and emits in spawn order over a single ordered websocket.
 
@@ -100,8 +100,8 @@ session.sendMessage("Hello doctor");
 ```
 
 REST/WS surface:
-- `POST /v1/sessions` — create
-- `WS /v1/sessions/{id}/stream` — bidirectional events
-- `GET /v1/sessions/{id}/metrics` — p50/p95 latency
-- `GET /v1/avatars/manifest` — GLB readiness + required morph contract
-- `POST /transcribe` — Groq Whisper STT fallback (iOS Safari)
+- `POST /v1/sessions`  -  create
+- `WS /v1/sessions/{id}/stream`  -  bidirectional events
+- `GET /v1/sessions/{id}/metrics`  -  p50/p95 latency
+- `GET /v1/avatars/manifest`  -  GLB readiness + required morph contract
+- `POST /transcribe`  -  Groq Whisper STT fallback (iOS Safari)

@@ -5,7 +5,7 @@ Built for the HackIndia Conversation AI Hackathon 2026 by team RTconvAI.
 
 ## Demo Video
 
-> ⚠️ **Submission requirement:** This URL must be replaced with the final 3–5 minute demo before submission. Submissions without a working video link may be disqualified per the hackathon rules.
+> ⚠️ **Submission requirement:** This URL must be replaced with the final 3-5 minute demo before submission. Submissions without a working video link may be disqualified per the hackathon rules.
 
 ```text
 https://www.youtube.com/watch?v=REPLACE_BEFORE_SUBMISSION
@@ -17,7 +17,7 @@ The demo walks through: persona switch mid-session, on-screen latency HUD, **bar
 
 | Doc | Purpose |
 |---|---|
-| [`TECHNICAL_APPROACH.md`](TECHNICAL_APPROACH.md) | 1–2 page submission write-up (per hackathon spec) |
+| [`TECHNICAL_APPROACH.md`](TECHNICAL_APPROACH.md) | 1-2 page submission write-up (per hackathon spec) |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Pipeline diagram, latency budget, per-turn sequence |
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Latency methodology + measured p50/p95 numbers |
 | [`docs/INTEGRATION_GUIDE.md`](docs/INTEGRATION_GUIDE.md) | How Proxa Echo (or any host app) embeds the engine |
@@ -34,10 +34,10 @@ Proxa Avatar Engine lets a sales representative speak to a simulated healthcare 
 
 Current personas:
 
-- Dr. Lisa Chen, skeptical interventional cardiologist
-- Dr. James Morrison, busy primary care physician
-- Dr. Raj Patel, engaged medical oncologist
-- Dr. Sarah Williams, decisive orthopedic surgeon
+- Dr. Lisa Chen, skeptical interventional cardiologist (brow-down + mouth-frown resting expression)
+- Dr. James Morrison, thoughtful primary care physician (brow-inner-up resting expression)
+- Dr. Raj Patel, engaged medical oncologist (smile + cheek-squint resting expression)
+- Dr. Sarah Williams, positive orthopedic surgeon (smile + brow-outer-up resting expression)
 
 ## Hackathon Requirement Coverage
 
@@ -46,7 +46,7 @@ Current personas:
 | Real-time lip sync | **Phoneme-timed visemes**: Cartesia streaming TTS returns word-level timestamps; backend projects each word onto Oculus visemes via a grapheme heuristic, then maps to ARKit 52 blendshapes on the Streamoji avatar (`jawOpen`, `mouthFunnel`, `mouthPucker`, `mouthSmileLeft/Right`, ...). Live RMS amplitude is layered on top for sub-frame jaw motion. |
 | Voice input | Three STT paths: **Deepgram Nova-3** streaming (default, ~100ms endpointing), **Web Speech API** (browser-native, lowest latency on Chrome), **Groq Whisper Large v3 Turbo** batch fallback (iOS Safari). Selectable in the UI. |
 | LLM integration | Provider-switchable: **Groq Llama 3.3 70B** (default, ~110ms first token), **Anthropic Claude** (direct SDK, no router), **OpenRouter** (any model). Set `LLM_PROVIDER` in `.env`. Streaming on all paths. |
-| Expressive animation | Idle motion, listening/thinking/speaking states, eye blink, gaze, brow, persona-specific expression |
+| Expressive animation | Idle motion, listening/thinking/speaking states, eye blink, saccadic gaze, brow, persona-specific resting expression (skeptical/engaged/positive/thinking) visible at rest and during speech via Math.max blend with viseme map |
 | **Barge-in** | Dedicated mic VAD during TTS playback. User speech aborts current audio + clears sentence queue within ~150ms. |
 | Web delivery | React + Three.js in modern browsers |
 | Persona config | JSON files in `personas/` define name, role, mood, prompt, and optional avatar URL |
@@ -61,9 +61,9 @@ Current personas:
 
 - Node.js 22+
 - Python 3.12+
-- Cartesia API key (streaming TTS — primary)
+- Cartesia API key (streaming TTS  -  primary)
 - Groq API key (default LLM + Whisper STT fallback for iOS Safari)
-- Deepgram API key (streaming STT — best accent accuracy, lowest post-release latency)
+- Deepgram API key (streaming STT  -  best accent accuracy, lowest post-release latency)
 - Optional: Anthropic Claude key (`LLM_PROVIDER=anthropic`)
 - Optional: OpenRouter key (`LLM_PROVIDER=openrouter`)
 - Optional: Docker for the Kokoro fallback TTS (only needed if Cartesia is offline)
@@ -77,7 +77,7 @@ cp .env.example .env
 Fill in (`backend/.env`):
 
 ```bash
-# LLM — default is Groq (fast, ~110ms first token)
+# LLM  -  default is Groq (fast, ~110ms first token)
 # Switch to anthropic or openrouter for Claude
 LLM_PROVIDER=groq
 GROQ_API_KEY=...
@@ -140,23 +140,23 @@ Kokoro TTS: `http://localhost:8880`
 
 Production-facing v1 API:
 
-- `GET /v1/health` — provider readiness, STT readiness, avatar manifest status
-- `GET /v1/personas` / `GET /v1/personas/{persona_id}` — persona config
-- `GET /v1/avatars/manifest` — local GLB readiness and required morph targets
-- `POST /v1/sessions` — initialize persona, provider, voice, and server-side state
-- `WS /v1/sessions/{session_id}/stream` — bidirectional realtime events for transcript, LLM deltas, audio chunks, viseme batches, avatar state, cancellation, and metrics
-- `GET /v1/sessions/{session_id}/metrics` — p50/p95 session latency summary
+- `GET /v1/health`  -  provider readiness, STT readiness, avatar manifest status
+- `GET /v1/personas` / `GET /v1/personas/{persona_id}`  -  persona config
+- `GET /v1/avatars/manifest`  -  local GLB readiness and required morph targets
+- `POST /v1/sessions`  -  initialize persona, provider, voice, and server-side state
+- `WS /v1/sessions/{session_id}/stream`  -  bidirectional realtime events for transcript, LLM deltas, audio chunks, viseme batches, avatar state, cancellation, and metrics
+- `GET /v1/sessions/{session_id}/metrics`  -  p50/p95 session latency summary
 
 Legacy/debug API:
 
-- `GET /health` — backend health check
-- `GET /personas` — list configured HCP personas
-- `GET /personas/{persona_id}` — fetch one persona
-- `POST /chat` — stream LLM response events as Server-Sent Events (`delta`, `sentence`, `error`)
-- `POST /tts` — stream WAV audio from Kokoro TTS (legacy passthrough)
-- `POST /tts/with-visemes` — synthesize speech and return `{audio_b64, duration_ms, visemes:[{viseme,t_start,t_end}]}` for phoneme-timed mouth animation
-- `POST /transcribe` — Groq Whisper audio transcription (iOS Safari STT fallback)
-- `WS /v1/stt/stream` — Deepgram Nova-3 streaming STT proxy (partials + finals)
+- `GET /health`  -  backend health check
+- `GET /personas`  -  list configured HCP personas
+- `GET /personas/{persona_id}`  -  fetch one persona
+- `POST /chat`  -  stream LLM response events as Server-Sent Events (`delta`, `sentence`, `error`)
+- `POST /tts`  -  stream WAV audio from Kokoro TTS (legacy passthrough)
+- `POST /tts/with-visemes`  -  synthesize speech and return `{audio_b64, duration_ms, visemes:[{viseme,t_start,t_end}]}` for phoneme-timed mouth animation
+- `POST /transcribe`  -  Groq Whisper audio transcription (iOS Safari STT fallback)
+- `WS /v1/stt/stream`  -  Deepgram Nova-3 streaming STT proxy (partials + finals)
 
 See `docs/API_EVENTS.md` for the WebSocket event contract.
 
@@ -231,12 +231,13 @@ All vendor calls live behind a single backend so the SDK consumer never embeds k
 
 ## Known Limitations
 
-- Viseme timing is derived from Cartesia word timestamps + a grapheme heuristic (digraph-aware: `sh`/`ch`/`th`/`ph`/`ng`). Mouth shape matches the phoneme content of each word; sub-word phoneme boundaries can drift by 30–80ms. A future iteration could feed Cartesia phoneme-level events to tighten this.
+- Viseme timing is derived from Cartesia word timestamps + a grapheme heuristic (digraph-aware: `sh`/`ch`/`th`/`ph`/`ng`). Mouth shape matches the phoneme content of each word; sub-word phoneme boundaries can drift by 30-80ms. A future iteration could feed Cartesia phoneme-level events to tighten this.
 - Cartesia is the primary TTS; Kokoro is wired as an automatic fallback if `CARTESIA_API_KEY` is missing or the request fails (slower on CPU).
 - Streamoji generates fresh GLBs per persona via the developer console API; existing avatars live under `frontend/public/avatars/`. Regenerate with `scripts/generate_streamoji_avatars.mjs` and your Streamoji client credentials.
 - Web Speech API is unavailable on iOS Safari; `/transcribe` falls back to Groq Whisper Large v3 Turbo (~150ms).
 - Barge-in uses browser echo cancellation. Use a headset to prevent avatar playback from self-triggering interruption.
 - Production deployment should set `ALLOWED_ORIGINS` to an explicit allowlist instead of `*`.
+- Expression blendshapes require the loaded GLB to expose ARKit 52 shapes (browDownLeft/Right, mouthSmileLeft/Right, cheekSquintLeft/Right, etc.). If any are missing, the renderer logs a one-time console.warn listing the absent shapes so the integrator can verify rig coverage.
 
 ## License
 
