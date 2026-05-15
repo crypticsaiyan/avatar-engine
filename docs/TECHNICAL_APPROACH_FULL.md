@@ -11,8 +11,8 @@ The design prioritizes reliable web delivery, low perceived latency, replaceable
 The system is split into three services:
 
 - **Frontend**: React, Three.js, React Three Fiber, and Web Audio. Also ships as an `@proxa/avatar` ESM/CJS library.
-- **Backend**: FastAPI orchestration for personas, async Claude streaming, viseme-aligned TTS, and transcription fallback.
-- **TTS**: Kokoro FastAPI container, called through the backend.
+- **Backend**: FastAPI orchestration for personas, async LLM streaming (Groq / Anthropic / OpenRouter), Cartesia TTS with viseme generation, Deepgram STT proxy, and transcription fallback.
+- **TTS fallback**: Kokoro FastAPI container (Apache 2.0, self-hosted), called through the backend only when Cartesia is unavailable.
 
 The primary production turn flow is:
 
@@ -26,22 +26,23 @@ The primary production turn flow is:
 
 ## Lip Sync Pipeline
 
-Earlier amplitude-only mouth motion produced a generic chomp pattern. The current pipeline replaces it with phoneme-aware visemes:
+Earlier amplitude-only mouth motion produced a generic chomp pattern. The current pipeline replaces it with phoneme-aware visemes driven by Cartesia word timestamps:
 
-1. The backend calls Kokoro `/dev/phonemize` to get an espeak-style IPA phoneme string for the sentence.
-2. `backend/visemes.py` collapses IPA digraphs (e.g. `oʊ`, `tʃ`, `aɪ`) and single characters into 15 Oculus viseme groups: `sil, PP, FF, TH, DD, kk, CH, SS, nn, RR, aa, E, I, O, U`. These match the morph targets exposed by Ready Player Me's `Oculus%20Visemes` morph set.
-3. WAV duration is parsed from the RIFF header (sample rate, channels, bits per sample, data chunk length).
-4. Each viseme token is given a per-class typical length weight; the schedule is scaled so the sum of weighted lengths equals the actual audio duration. The last frame is snapped to clip end to prevent drift.
-5. The schedule is returned as `[{viseme, t_start, t_end}, ...]` in seconds from audio start.
-6. The Three.js render loop picks the active frame each tick and lerps morph influences toward target with a ~55ms time constant for smooth transitions.
+1. Cartesia Sonic-2 returns word-level timestamps (`word_start`, `word_end` in seconds) alongside the audio PCM stream.
+2. `backend/cartesia_tts.py::_word_to_visemes` maps each word to one or more Oculus viseme tokens via a digraph-aware grapheme heuristic: `sh`/`ch`/`th`/`ph`/`ng` clusters are handled before single-character fallbacks. Result: 15 Oculus groups (`sil, PP, FF, TH, DD, kk, CH, SS, nn, RR, aa, E, I, O, U`).
+3. `_build_schedule_from_words` distributes each word's time window across its viseme tokens weighted by per-class typical duration (vowels hold longer than plosives). The last frame is snapped to clip end to prevent drift.
+4. The schedule `[{viseme, t_start, t_end}, ...]` is inlined into the `tts.audio.chunk` WebSocket event alongside the audio bytes, so the frontend never waits for a separate roundtrip.
+5. The Three.js render loop picks the active frame each tick and lerps ARKit blendshape influences toward target with a ~55ms time constant for smooth transitions. Each Oculus viseme maps to a weighted blend of multiple ARKit targets (`jawOpen`, `mouthFunnel`, `mouthPucker`, `mouthSmileLeft/Right`, ...) via `ARKIT_VISEME_MAP` in `AvatarScene.jsx`.
 
-If Kokoro's phonemize call fails or returns empty, the driver falls back to amplitude-driven `viseme_aa` + `viseme_O` motion automatically. The procedural fallback avatar uses the same amplitude signal so demos never break on a 404 GLB or a phonemizer hiccup.
+If Cartesia word timestamps are absent the driver falls back to amplitude-driven `viseme_aa` + `viseme_O` motion automatically. The procedural fallback avatar uses the same amplitude signal so demos never break on a 404 GLB or a TTS hiccup.
+
+A secondary legacy path (`backend/visemes.py` + Kokoro `/dev/phonemize`) converts IPA phoneme strings to the same 15-viseme groups and is available for the Kokoro TTS fallback path.
 
 ## Avatar Engine
 
 The renderer supports two modes:
 
-- **Ready Player Me GLB avatars** (primary): set `avatarUrl` per persona. The recommended URL form appends `?morphTargets=ARKit,Oculus%20Visemes` so visemes ship with the model.
+- **Streamoji GLB avatars** (primary): four persona GLBs (`dr_chen`, `dr_morrison`, `dr_patel`, `dr_williams`) pre-generated with Streamoji's API and stored under `frontend/public/avatars/`. Each model includes ARKit 52 blendshapes for lip sync. Any GLB with Oculus viseme morph targets works identically. Regenerate with `scripts/generate_streamoji_avatars.mjs`. *Ready Player Me was the original target but its DNS was offline as of May 2026.*
 - **Procedural Three.js fallback**: lightweight primitives with persona-specific skin, hair, coat, glasses, and expression. Used when no `avatarUrl` is set or when the GLB fails to load (Suspense fallback + error boundary).
 
 Persona-specific expression bias is layered on top of the viseme driver: skeptical personas weight `browDown_*`, engaged personas weight `mouthSmile_*`, blink and gaze run on independent clocks.
@@ -82,8 +83,9 @@ The v1 API adds a durable integration boundary for Proxa Echo:
 Personas are JSON files in `personas/`. Fields:
 
 - `id`, `name`, `role`, `specialty`, `personality`, `mood`
-- `avatarUrl` (Ready Player Me GLB URL or `null` for procedural fallback)
-- `systemPrompt` injected into the Claude request
+- `avatarUrl` — relative path to local GLB (e.g. `/avatars/dr_chen.glb`) or `null` for procedural fallback
+- `voiceId` — Cartesia voice ID (overrides the global `CARTESIA_VOICE_ID` env var for this persona)
+- `systemPrompt` injected as the LLM system message each turn
 
 The backend preserves multi-turn conversation history (sent with every `/chat` request).
 
@@ -93,7 +95,7 @@ The backend preserves multi-turn conversation history (sent with every `/chat` r
 
 ## Key Design Decisions
 
-- Use SSE for LLM streaming because it is simple, browser-native, and easy to deploy behind common HTTP infrastructure.
+- Use WebSocket (not SSE) for LLM streaming: bidirectional transport enables `turn.cancel` barge-in, `input_audio.append` server-side STT, and metrics pushes over the same connection.
 - Keep TTS behind the backend so voice providers can be swapped without changing the frontend API.
 - Map IPA → Oculus viseme groups on the backend so the frontend driver stays a pure renderer.
 - Distribute visemes by weighted duration rather than uniform slicing — vowels hold longer than plosives.

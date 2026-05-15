@@ -11,7 +11,7 @@ The full system architecture is available as an interactive Excalidraw diagram:
 - Hold-to-speak or barge-in interruption
 
 ### Layer 2: Browser (React 18 + Three.js + WebAudio)
-- **Web Speech API / MediaRecorder** — STT with Deepgram streaming fallback
+- **STT (three engines)** — Deepgram Nova-3 streaming (default, `/v1/stt/stream`), Web Speech API (Chrome lowest-latency), Groq Whisper batch (iOS Safari fallback); user-selectable in UI
 - **Barge-in VAD** — dedicated mic stream, ~150ms cancel time
 - **WebSocket Client** — bidirectional event transport (`/v1/sessions/{id}/stream`)
 - **Three.js Avatar (React Three Fiber)** — ARKit 52 blendshapes, Oculus viseme fallback, procedural body motion
@@ -44,9 +44,9 @@ The full system architecture is available as an interactive Excalidraw diagram:
 | Streamoji | GLB Avatars | ARKit 52 blendshapes, 4 personas |
 
 ### Layer 5: Docker Compose
-- `frontend :3000` — Vite React app
-- `backend :8000` — FastAPI + Uvicorn
-- `kokoro :8880` — Self-hosted TTS
+- `frontend :3000` — Vite React app (`:3001` if 3000 is occupied)
+- `backend :8001` — FastAPI + Uvicorn (`:8000` used by nginx in some Docker setups)
+- `kokoro :8880` — Self-hosted TTS fallback
 - `nginx` — Reverse proxy
 
 ### Latency Budget (warm turn)

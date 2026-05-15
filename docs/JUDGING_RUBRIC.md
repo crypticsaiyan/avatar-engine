@@ -15,6 +15,7 @@ A direct map from each judging criterion to the artifacts and code paths that sa
 | **Expressive head, eye, brow motion** | `AvatarScene.jsx` `driveBoneBody`, `driveBoneFace` | Procedural breathing, head tilt, saccadic gaze, blink, brow per status (`listening` / `thinking` / `speaking`) and persona expression bias. |
 | **Persona-distinct voices** | `personas/*.json` `voiceId` per persona | Four distinct Cartesia voice IDs for the four HCPs. |
 | **Barge-in interruption** | [`frontend/src/hooks/useBargeIn.js`](../frontend/src/hooks/useBargeIn.js), `useRealtimeSession.abortPlayback` | Dedicated mic VAD; ~150 ms stop time. |
+| **Multi-engine STT** | `useVoiceInput.js` `engine` prop + UI selector | Deepgram Nova-3 streaming (best accent accuracy, ~100ms endpointing), Web Speech API (Chrome lowest latency), Groq Whisper batch (iOS Safari fallback). |
 
 ## 2. Technical Completeness — 30%
 
@@ -23,7 +24,7 @@ A direct map from each judging criterion to the artifacts and code paths that sa
 | Hackathon requirement | Evidence |
 |---|---|
 | Avatar speech synchronized to audio in real time | `tts.audio.chunk` carries audio + viseme schedule together; rendered via audio-clock viseme scheduler. |
-| Voice input | Web Speech API in `useVoiceInput.js`; Groq Whisper fallback via `/transcribe`. |
+| Voice input | Three STT engines in `useVoiceInput.js`: Deepgram Nova-3 streaming (`/v1/stt/stream` WS), Web Speech API (browser-native), Groq Whisper batch (`/transcribe`). UI selector lets user switch live. |
 | LLM integration (Claude or GPT-4) | `LLM_PROVIDER` switch supports `anthropic`, `groq`, `openrouter`, `openai`. Anthropic Claude path uses streaming SDK; default ships with Groq Llama 3.3 70B. |
 | Expressive facial animation | ARKit blendshapes for visemes; per-status expression bias for `skeptical`, `engaged`, `thinking`, `positive`, `neutral`. |
 | Web-based delivery | React 18 + Vite + Three.js, runs in Chrome / Edge / Safari / Firefox. |

@@ -37,7 +37,7 @@ const drChen = {
   name: "Dr. Lisa Chen",
   systemPrompt: "You are Dr. Lisa Chen, a skeptical interventional cardiologist...",
   avatarUrl: "/avatars/dr_chen.glb",
-  voiceId: "62ae83ad-4f6a-430b-af41-a9bede9286ca",
+  voiceId: "62ae83ad-4f6a-430b-af41-a9bede9286ca", // Cartesia voice ID — get from play.cartesia.ai
 };
 
 export default function RoleplayPage() {
@@ -138,8 +138,10 @@ The backend is a single FastAPI service. Required environment variables (see [`.
 | `CARTESIA_API_KEY` | — | Required for the primary TTS path |
 | `CARTESIA_VOICE_ID` | `db6b0ed5-…` | Default voice when persona has no `voiceId` |
 | `CARTESIA_MODEL_ID` | `sonic-2` | TTS model |
-| `OPENAI_API_KEY` | — | Optional STT fallback |
-| `GROQ_TRANSCRIBE_MODEL` | `whisper-large-v3-turbo` | STT model on Groq |
+| `DEEPGRAM_API_KEY` | — | Deepgram Nova-3 streaming STT (recommended; lowest post-release latency) |
+| `DEEPGRAM_ENDPOINTING_MS` | `100` | Trailing-silence ms before Deepgram fires `is_final`; increase to 300+ if you see false-final fragmentation |
+| `OPENAI_API_KEY` | — | Optional Groq Whisper STT fallback for iOS Safari |
+| `GROQ_TRANSCRIBE_MODEL` | `whisper-large-v3-turbo` | STT model for the `/transcribe` fallback endpoint |
 | `KOKORO_URL` | `http://localhost:8880` | Self-hosted TTS fallback |
 | `ALLOWED_ORIGINS` | `*` | **Set to an explicit allowlist in production.** |
 

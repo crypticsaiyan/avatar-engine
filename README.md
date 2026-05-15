@@ -44,8 +44,8 @@ Current personas:
 | Requirement | Status |
 | --- | --- |
 | Real-time lip sync | **Phoneme-timed visemes**: Cartesia streaming TTS returns word-level timestamps; backend projects each word onto Oculus visemes via a grapheme heuristic, then maps to ARKit 52 blendshapes on the Streamoji avatar (`jawOpen`, `mouthFunnel`, `mouthPucker`, `mouthSmileLeft/Right`, ...). Live RMS amplitude is layered on top for sub-frame jaw motion. |
-| Voice input | Browser Web Speech API with MediaRecorder + backend transcription fallback |
-| LLM integration | Anthropic Claude with **AsyncAnthropic streaming**; OpenAI-compatible transcription fallback |
+| Voice input | Three STT paths: **Deepgram Nova-3** streaming (default, ~100ms endpointing), **Web Speech API** (browser-native, lowest latency on Chrome), **Groq Whisper Large v3 Turbo** batch fallback (iOS Safari). Selectable in the UI. |
+| LLM integration | Provider-switchable: **Groq Llama 3.3 70B** (default, ~110ms first token), **Anthropic Claude** (direct SDK, no router), **OpenRouter** (any model). Set `LLM_PROVIDER` in `.env`. Streaming on all paths. |
 | Expressive animation | Idle motion, listening/thinking/speaking states, eye blink, gaze, brow, persona-specific expression |
 | **Barge-in** | Dedicated mic VAD during TTS playback. User speech aborts current audio + clears sentence queue within ~150ms. |
 | Web delivery | React + Three.js in modern browsers |
@@ -62,8 +62,10 @@ Current personas:
 - Node.js 22+
 - Python 3.12+
 - Cartesia API key (streaming TTS — primary)
-- Groq API key (LLM + Whisper STT fallback for iOS Safari)
-- Optional: Anthropic Claude key (drop-in alternative LLM)
+- Groq API key (default LLM + Whisper STT fallback for iOS Safari)
+- Deepgram API key (streaming STT — best accent accuracy, lowest post-release latency)
+- Optional: Anthropic Claude key (`LLM_PROVIDER=anthropic`)
+- Optional: OpenRouter key (`LLM_PROVIDER=openrouter`)
 - Optional: Docker for the Kokoro fallback TTS (only needed if Cartesia is offline)
 
 ### 1. Environment
@@ -75,18 +77,24 @@ cp .env.example .env
 Fill in (`backend/.env`):
 
 ```bash
-# LLM (Groq is fast + cheap; switch LLM_PROVIDER to anthropic if you prefer Claude)
+# LLM — default is Groq (fast, ~110ms first token)
+# Switch to anthropic or openrouter for Claude
 LLM_PROVIDER=groq
 GROQ_API_KEY=...
-ANTHROPIC_API_KEY=...   # optional
+# ANTHROPIC_API_KEY=...      # optional, for LLM_PROVIDER=anthropic
+# OPENROUTER_API_KEY=...     # optional, for LLM_PROVIDER=openrouter
 
-# Streaming TTS (primary path, ~200ms first byte)
+# Streaming TTS (primary path, ~200ms first byte, word timestamps)
 CARTESIA_API_KEY=...
 CARTESIA_VOICE_ID=db6b0ed5-d5d3-463d-ae85-518a07d3c2b4
 CARTESIA_MODEL_ID=sonic-2
 
-# Mobile STT fallback (free via Groq Whisper Large v3 Turbo)
-GROQ_TRANSCRIBE_MODEL=whisper-large-v3-turbo
+# Deepgram streaming STT (best accent handling, ~100ms endpointing)
+DEEPGRAM_API_KEY=...
+DEEPGRAM_ENDPOINTING_MS=100
+
+# iOS Safari STT fallback via Groq Whisper
+OPENAI_API_KEY=...   # optional, for /transcribe endpoint
 ```
 
 ### 2. (Optional) Kokoro TTS fallback
@@ -104,7 +112,7 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+uvicorn main:app --reload --port 8001
 ```
 
 ### 4. Start Frontend
@@ -115,7 +123,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`.
+Open `http://localhost:3000` (or `http://localhost:3001` if port 3000 is occupied).
 
 ## Docker Compose
 
@@ -125,7 +133,7 @@ docker compose up --build
 ```
 
 Frontend: `http://localhost:3000`
-Backend: `http://localhost:8000`
+Backend: `http://localhost:8001`
 Kokoro TTS: `http://localhost:8880`
 
 ## API Overview
@@ -144,10 +152,11 @@ Legacy/debug API:
 - `GET /health` — backend health check
 - `GET /personas` — list configured HCP personas
 - `GET /personas/{persona_id}` — fetch one persona
-- `POST /chat` — stream Claude response events as Server-Sent Events (`delta`, `sentence`, `error`)
+- `POST /chat` — stream LLM response events as Server-Sent Events (`delta`, `sentence`, `error`)
 - `POST /tts` — stream WAV audio from Kokoro TTS (legacy passthrough)
 - `POST /tts/with-visemes` — synthesize speech and return `{audio_b64, duration_ms, visemes:[{viseme,t_start,t_end}]}` for phoneme-timed mouth animation
-- `POST /transcribe` — optional OpenAI-powered audio transcription fallback
+- `POST /transcribe` — Groq Whisper audio transcription (iOS Safari STT fallback)
+- `WS /v1/stt/stream` — Deepgram Nova-3 streaming STT proxy (partials + finals)
 
 See `docs/API_EVENTS.md` for the WebSocket event contract.
 
@@ -208,7 +217,8 @@ The lip-sync driver consumes a per-sentence viseme schedule from `/tts/with-vise
 | Service | Role | License / Terms |
 | --- | --- | --- |
 | **Cartesia Sonic-2** | Streaming TTS (primary, ~200ms first byte, word timestamps) | Commercial API ([cartesia.ai/terms](https://cartesia.ai/terms)) |
-| **Groq (Llama 3.3 70B + Whisper Large v3 Turbo)** | LLM + STT fallback | Commercial API ([groq.com/terms](https://groq.com/terms-of-use/)) |
+| **Groq (Llama 3.3 70B + Whisper Large v3 Turbo)** | Default LLM + iOS Safari STT fallback | Commercial API ([groq.com/terms](https://groq.com/terms-of-use/)) |
+| **Deepgram Nova-3** | Streaming STT (primary, ~100ms endpointing) | Commercial API ([deepgram.com/legal](https://deepgram.com/legal)) |
 | **Anthropic Claude** | Optional alternative LLM | Commercial API ([anthropic.com/legal](https://www.anthropic.com/legal/commercial-terms)) |
 | **Streamoji Avatars** | ARKit 52-blendshape GLB avatars | Commercial API ([avatars.streamoji.com](https://avatars.streamoji.com)) |
 | **Kokoro FastAPI** | Optional self-hosted TTS fallback | Apache 2.0 |

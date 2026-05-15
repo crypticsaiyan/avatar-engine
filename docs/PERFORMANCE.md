@@ -48,27 +48,31 @@ Measured locally with `LLM_PROVIDER=groq` (Llama 3.3 70B Versatile), Cartesia So
 
 ### Cold start (first turn after WebSocket open)
 
-| Stage | p50 | p95 |
-|---|---|---|
-| Transcript Final (Web Speech, Chrome) | 140 ms | 220 ms |
-| LLM First Token (Groq Llama 3.3 70B) | 110 ms | 190 ms |
-| TTS First Byte (Cartesia Sonic-2) | 210 ms | 320 ms |
-| **First Mouth Movement (cold)** | **460 ms** | **650 ms** |
+| Stage | Engine | p50 | p95 |
+|---|---|---|---|
+| Transcript Final | Web Speech (Chrome) | 140 ms | 220 ms |
+| Transcript Final | Deepgram Nova-3 (post-release flush) | 200 ms | 320 ms |
+| Transcript Final | Groq Whisper (batch, iOS Safari) | 400 ms | 600 ms |
+| LLM First Token | Groq Llama 3.3 70B | 110 ms | 190 ms |
+| LLM First Token | Anthropic Claude (direct SDK) | 500 ms | 800 ms |
+| TTS First Byte | Cartesia Sonic-2 | 210 ms | 320 ms |
+| **First Mouth Movement (cold)** | — | **460 ms** | **650 ms** |
 
 ### Warm (turns 2-N within the same session)
 
 WebSocket, AudioContext, vendor TLS sessions, and DNS are all hot.
 
-| Stage | p50 | p95 |
-|---|---|---|
-| Transcript Final | 130 ms | 200 ms |
-| LLM First Token | 90 ms | 160 ms |
-| TTS First Byte | 180 ms | 240 ms |
-| **First Mouth Movement (warm)** | **400 ms** | **560 ms** |
+| Stage | Engine | p50 | p95 |
+|---|---|---|---|
+| Transcript Final | Web Speech (Chrome) | 130 ms | 200 ms |
+| Transcript Final | Deepgram Nova-3 | 150 ms | 250 ms |
+| LLM First Token | Groq Llama 3.3 70B | 90 ms | 160 ms |
+| TTS First Byte | Cartesia Sonic-2 | 180 ms | 240 ms |
+| **First Mouth Movement (warm)** | — | **400 ms** | **560 ms** |
 
-### Warm + partial-transcript path (where applicable)
+### Warm + partial-transcript path (Deepgram / Web Speech)
 
-When the user pauses mid-utterance long enough for an interim Web Speech result to stabilize, the LLM call kicks off before the final transcript event. This shaves one STT segment off the budget.
+Deepgram fires `stt.partial` events during the hold; if the partial stabilises before mic-release the LLM call can start early. Web Speech also streams interim results. Either path shaves one STT segment off the budget.
 
 | Stage | p50 | p95 |
 |---|---|---|
