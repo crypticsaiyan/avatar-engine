@@ -44,7 +44,7 @@ Current personas:
 | Requirement | Status |
 | --- | --- |
 | Real-time lip sync | **Phoneme-timed visemes**: Cartesia streaming TTS returns word-level timestamps; backend projects each word onto Oculus visemes via a grapheme heuristic, then maps to ARKit 52 blendshapes on the Streamoji avatar (`jawOpen`, `mouthFunnel`, `mouthPucker`, `mouthSmileLeft/Right`, ...). Live RMS amplitude is layered on top for sub-frame jaw motion. |
-| Voice input | Three STT paths: **Deepgram Nova-3** streaming (default, ~100ms endpointing), **Web Speech API** (browser-native, lowest latency on Chrome), **Groq Whisper Large v3 Turbo** batch fallback (iOS Safari). Selectable in the UI. |
+| Voice input | Three STT paths: **Deepgram Nova-3** streaming (default, ~100ms endpointing), **Web Speech API** (browser-native, lowest latency on Chrome), **Groq Whisper Large v3** batch fallback (iOS Safari). Selectable in the UI. |
 | LLM integration | Provider-switchable: **Groq Llama 3.3 70B** (default, ~110ms first token), **Anthropic Claude** (direct SDK, no router), **OpenRouter** (any model). Set `LLM_PROVIDER` in `.env`. Streaming on all paths. |
 | Expressive animation | Idle motion, listening/thinking/speaking states, eye blink, saccadic gaze, brow, persona-specific resting expression (skeptical/engaged/positive/thinking) visible at rest and during speech via Math.max blend with viseme map |
 | **Barge-in** | Dedicated mic VAD during TTS playback. User speech aborts current audio + clears sentence queue within ~150ms. |
@@ -70,19 +70,21 @@ Current personas:
 
 ### 1. Environment
 
+Copy the example and fill in your API keys:
+
 ```bash
-cp .env.example .env
+cp .env.example backend/.env
 ```
 
-Fill in (`backend/.env`):
+Fill in `backend/.env`:
 
 ```bash
 # LLM  -  default is Groq (fast, ~110ms first token)
 # Switch to anthropic or openrouter for Claude
 LLM_PROVIDER=groq
-GROQ_API_KEY=...
-# ANTHROPIC_API_KEY=...      # optional, for LLM_PROVIDER=anthropic
-# OPENROUTER_API_KEY=...     # optional, for LLM_PROVIDER=openrouter
+GROQ_API_KEY=...          # also used for Whisper STT fallback (/transcribe)
+# ANTHROPIC_API_KEY=...   # optional, for LLM_PROVIDER=anthropic
+# OPENROUTER_API_KEY=...  # optional, for LLM_PROVIDER=openrouter
 
 # Streaming TTS (primary path, ~200ms first byte, word timestamps)
 CARTESIA_API_KEY=...
@@ -93,8 +95,8 @@ CARTESIA_MODEL_ID=sonic-2
 DEEPGRAM_API_KEY=...
 DEEPGRAM_ENDPOINTING_MS=100
 
-# iOS Safari STT fallback via Groq Whisper
-OPENAI_API_KEY=...   # optional, for /transcribe endpoint
+# Optional: OpenAI Whisper as STT fallback if not using Groq
+# OPENAI_API_KEY=...
 ```
 
 ### 2. (Optional) Kokoro TTS fallback
@@ -112,7 +114,7 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn main:app --reload --port 8001
+uvicorn main:app --reload --port 8000
 ```
 
 ### 4. Start Frontend
@@ -133,7 +135,7 @@ docker compose up --build
 ```
 
 Frontend: `http://localhost:3000`
-Backend: `http://localhost:8001`
+Backend: `http://localhost:8000`
 Kokoro TTS: `http://localhost:8880`
 
 ## API Overview
@@ -217,7 +219,7 @@ The lip-sync driver consumes a per-sentence viseme schedule from `/tts/with-vise
 | Service | Role | License / Terms |
 | --- | --- | --- |
 | **Cartesia Sonic-2** | Streaming TTS (primary, ~200ms first byte, word timestamps) | Commercial API ([cartesia.ai/terms](https://cartesia.ai/terms)) |
-| **Groq (Llama 3.3 70B + Whisper Large v3 Turbo)** | Default LLM + iOS Safari STT fallback | Commercial API ([groq.com/terms](https://groq.com/terms-of-use/)) |
+| **Groq (Llama 3.3 70B + Whisper Large v3)** | Default LLM + iOS Safari STT fallback | Commercial API ([groq.com/terms](https://groq.com/terms-of-use/)) |
 | **Deepgram Nova-3** | Streaming STT (primary, ~100ms endpointing) | Commercial API ([deepgram.com/legal](https://deepgram.com/legal)) |
 | **Anthropic Claude** | Optional alternative LLM | Commercial API ([anthropic.com/legal](https://www.anthropic.com/legal/commercial-terms)) |
 | **Streamoji Avatars** | ARKit 52-blendshape GLB avatars | Commercial API ([avatars.streamoji.com](https://avatars.streamoji.com)) |
@@ -234,7 +236,7 @@ All vendor calls live behind a single backend so the SDK consumer never embeds k
 - Viseme timing is derived from Cartesia word timestamps + a grapheme heuristic (digraph-aware: `sh`/`ch`/`th`/`ph`/`ng`). Mouth shape matches the phoneme content of each word; sub-word phoneme boundaries can drift by 30-80ms. A future iteration could feed Cartesia phoneme-level events to tighten this.
 - Cartesia is the primary TTS; Kokoro is wired as an automatic fallback if `CARTESIA_API_KEY` is missing or the request fails (slower on CPU).
 - Streamoji generates fresh GLBs per persona via the developer console API; existing avatars live under `frontend/public/avatars/`. Regenerate with `scripts/generate_streamoji_avatars.mjs` and your Streamoji client credentials.
-- Web Speech API is unavailable on iOS Safari; `/transcribe` falls back to Groq Whisper Large v3 Turbo (~150ms).
+- Web Speech API is unavailable on iOS Safari; `/transcribe` falls back to Groq Whisper Large v3 (~200ms). Override model via `GROQ_TRANSCRIBE_MODEL` env var.
 - Barge-in uses browser echo cancellation. Use a headset to prevent avatar playback from self-triggering interruption.
 - Production deployment should set `ALLOWED_ORIGINS` to an explicit allowlist instead of `*`.
 - Expression blendshapes require the loaded GLB to expose ARKit 52 shapes (browDownLeft/Right, mouthSmileLeft/Right, cheekSquintLeft/Right, etc.). If any are missing, the renderer logs a one-time console.warn listing the absent shapes so the integrator can verify rig coverage.

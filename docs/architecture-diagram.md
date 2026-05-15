@@ -45,7 +45,7 @@ The full system architecture is available as an interactive Excalidraw diagram:
 
 ### Layer 5: Docker Compose
 - `frontend :3000` — Vite React app (`:3001` if 3000 is occupied)
-- `backend :8001` — FastAPI + Uvicorn (`:8000` used by nginx in some Docker setups)
+- `backend :8000` — FastAPI + Uvicorn
 - `kokoro :8880` — Self-hosted TTS fallback
 - `nginx` — Reverse proxy
 

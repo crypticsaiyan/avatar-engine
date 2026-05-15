@@ -77,7 +77,7 @@ the renderer drops to the procedural Three.js avatar for that persona. Demo neve
 
 Check readiness before submitting:
 ```bash
-curl http://localhost:8001/v1/avatars/manifest
+curl http://localhost:8000/v1/avatars/manifest
 ```
 
 Every persona should report `status: "ready"`. A `missing` status means the demo runs on
