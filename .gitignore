@@ -41,7 +41,9 @@ Thumbs.db
 # Playwright MCP artifacts
 .playwright-mcp/
 
-# Screenshots / debug images
-*.png
+# Screenshots / debug images (allow named repo assets)
 *.jpg
 *.jpeg
+*.png
+!landing.png
+!interactive.png

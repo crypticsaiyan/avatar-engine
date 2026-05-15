@@ -15,12 +15,7 @@ Built for the **HackIndia Conversation AI Hackathon 2026** by team RTconvAI.
 
 ## Demo Video
 
-> **Submission requirement:** Replace this URL with the final 3-5 minute demo before submission.  
-> Submissions without a working video link will not be considered per hackathon rules.
-
-```
-https://www.youtube.com/watch?v=REPLACE_BEFORE_SUBMISSION
-```
+[![Demo Video](https://img.youtube.com/vi/-hpTyo_cFFU/maxresdefault.jpg)](https://youtu.be/-hpTyo_cFFU)
 
 The demo covers: persona switch mid-session, on-screen latency HUD, barge-in interruption (audio cuts within ~150ms), phoneme-timed lip sync (mouth shapes follow audio content), mobile Safari run, and a second tab embedding the `<ProxaAvatar />` SDK component.
 
@@ -28,7 +23,11 @@ The demo covers: persona switch mid-session, on-screen latency HUD, barge-in int
 
 ## What It Does
 
+![Landing](landing.png)
+
 Proxa Avatar Engine lets a sales representative speak to a simulated healthcare professional (HCP) in the browser. The app transcribes the rep's voice, streams a persona-driven LLM response, synthesizes speech, and drives a real-time WebGL avatar with phoneme-timed lip sync, head/eye motion, persona-specific expressions, and barge-in interruption — all within a 300ms latency budget.
+
+![Interactive Session](interactive.png)
 
 **Personas:**
 
@@ -77,6 +76,8 @@ Browser (React + React Three Fiber)
 ```
 
 No vendor key reaches the client — all API calls go through the FastAPI backend.
+
+![Architecture](arch.svg)
 
 Full pipeline detail: [ARCHITECTURE.md](ARCHITECTURE.md) | [docs/TECHNICAL_APPROACH_FULL.md](docs/TECHNICAL_APPROACH_FULL.md)
 
