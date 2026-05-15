@@ -15,25 +15,90 @@ from pydantic import BaseModel, Field
 from avatar_manifest import validate_avatar_manifest
 from personas import get_by_id, load_all
 from sessions import SessionRecord, TurnMetrics, now_ms, session_repo
-from cartesia_tts import cartesia_tts, CARTESIA_API_KEY
+from cartesia_tts import cartesia_tts, cartesia_tts_stream, CARTESIA_API_KEY, _build_schedule_from_words, _build_schedule_fallback, _wrap_pcm_as_wav, CARTESIA_SAMPLE_RATE
 from tts import KOKORO_TIMEOUT, TTSRequest, _kokoro_phonemize, _kokoro_speech
 from visemes import build_schedule
 
 router = APIRouter(prefix="/v1", tags=["v1"])
 
+# Sentence boundaries (full stop / question / exclamation, optional close-quote, then whitespace).
 SENTENCE_END_RE = re.compile(r'[.!?]["\']?\s')
+# Clause boundaries (comma / semicolon / colon, then whitespace). Splitting on
+# these means TTS for the first clause can fire while the LLM is still emitting
+# the rest of the sentence — the biggest single latency win in a streaming
+# pipeline. A number-comma guard ("12,000") lives in `_find_split`.
+CLAUSE_END_RE = re.compile(r'[,;:]\s')
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 TRANSCRIBE_MODEL = os.getenv("OPENAI_TRANSCRIBE_MODEL", "gpt-4o-mini-transcribe")
 
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "anthropic").lower().strip()
 LLM_MODEL = os.getenv("LLM_MODEL", "")
-LLM_API_KEY = (
-    os.getenv("LLM_API_KEY")
-    or os.getenv("ANTHROPIC_API_KEY")
-    or os.getenv("GROQ_API_KEY")
-    or os.getenv("OPENROUTER_API_KEY")
-    or ""
-).strip()
+# Provider → env var holding that provider's API key. We pick the key that
+# matches the active provider rather than first-found, so that running with
+# `LLM_PROVIDER=anthropic` while a stale GROQ_API_KEY is in the environment
+# doesn't silently send Groq's key to Anthropic.
+_PROVIDER_KEY_ENV = {
+    "anthropic": "ANTHROPIC_API_KEY",
+    "groq": "GROQ_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+    "openai": "OPENAI_API_KEY",
+}
+
+
+def _key_for_provider(name: str) -> str:
+    """Return the configured API key for `name`, honoring an explicit
+    LLM_API_KEY override. Empty string when nothing is configured (we then
+    fall back to demo replies in `_llm_text_stream`)."""
+    explicit = (os.getenv("LLM_API_KEY") or "").strip()
+    if explicit:
+        return explicit
+    env = _PROVIDER_KEY_ENV.get((name or "").lower())
+    return (os.getenv(env, "") if env else "").strip()
+
+
+# Module-level key for the default provider (used by `health_v1` only).
+LLM_API_KEY = _key_for_provider(LLM_PROVIDER)
+
+
+def _find_split(buffer: str) -> tuple[int, str] | None:
+    """Find the earliest split point in `buffer`.
+
+    Returns (split_index, kind) where kind is either "sentence" (`.`/`!`/`?`,
+    optional close-quote) or "clause" (`,`/`;`/`:`). The returned index is the
+    position **after** the punctuation (and after a sentence's optional close
+    quote) so that the chunk text reads naturally — `.` keeps its `"`, and a
+    clause `,` is followed by whitespace stripped on the next iteration.
+
+    Skips commas that look like number separators so "1,000" / "1,234,567"
+    don't fragment the TTS stream.
+    """
+    sentence_match = SENTENCE_END_RE.search(buffer)
+    sentence_idx = sentence_match.start() if sentence_match else None
+    # Sentence split point includes the optional close-quote: `."` / `?'`.
+    # Trailing whitespace (one char in our regex) is dropped via -1.
+    sentence_split = sentence_match.end() - 1 if sentence_match else None
+
+    clause_idx: int | None = None
+    for m in CLAUSE_END_RE.finditer(buffer):
+        i = m.start()
+        ch = buffer[i]
+        # Number-comma guard: digits on both sides → not a clause boundary.
+        if ch == "," and i > 0 and i + 1 < len(buffer):
+            if buffer[i - 1].isdigit() and buffer[i + 1].isdigit():
+                continue
+        clause_idx = i
+        break
+
+    if sentence_idx is None and clause_idx is None:
+        return None
+    if sentence_idx is None:
+        return (clause_idx + 1, "clause")  # type: ignore[arg-type]
+    if clause_idx is None:
+        return (sentence_split, "sentence")  # type: ignore[return-value]
+    # Earliest match wins; on a tie, sentence end wins (more natural break).
+    if sentence_idx <= clause_idx:
+        return (sentence_split, "sentence")  # type: ignore[return-value]
+    return (clause_idx + 1, "clause")
 
 
 class ProviderConfig(BaseModel):
@@ -100,15 +165,10 @@ def demo_reply(persona: dict[str, Any], user_text: str) -> str:
 async def _llm_text_stream(session: SessionRecord, user_text: str):
     provider = (session.provider.get("name") or LLM_PROVIDER or "demo").lower()
     model = session.provider.get("model") or LLM_MODEL
-    # Resolve key per-provider so GROQ_API_KEY doesn't shadow OPENROUTER_API_KEY.
-    if provider == "openrouter":
-        api_key = os.getenv("OPENROUTER_API_KEY") or LLM_API_KEY
-    elif provider == "groq":
-        api_key = os.getenv("GROQ_API_KEY") or LLM_API_KEY
-    elif provider == "anthropic":
-        api_key = os.getenv("ANTHROPIC_API_KEY") or LLM_API_KEY
-    else:
-        api_key = LLM_API_KEY
+    # Resolve the API key against the *session's* provider, not the module-level
+    # default. This makes per-session provider overrides work correctly and
+    # prevents accidental cross-provider key leakage.
+    api_key = _key_for_provider(provider)
     system_prompt = session.persona.get(
         "systemPrompt",
         f"You are {session.persona.get('name', 'an HCP')}. {session.persona.get('personality', '')}",
@@ -122,6 +182,9 @@ async def _llm_text_stream(session: SessionRecord, user_text: str):
         return
 
     if provider == "anthropic":
+        # Direct Anthropic SDK — no OpenRouter routing hops. The Anthropic
+        # SSE stream typically yields its first token in 350-600ms vs.
+        # 1500-3000ms when routed through OpenRouter or another aggregator.
         from anthropic import AsyncAnthropic
 
         client = AsyncAnthropic(api_key=api_key)
@@ -178,6 +241,142 @@ async def _send(send_lock: asyncio.Lock, websocket: WebSocket, payload: dict[str
         await websocket.send_json(payload)
 
 
+async def _stream_tts_sentence(
+    send_lock: asyncio.Lock,
+    websocket: WebSocket,
+    session: SessionRecord,
+    turn: TurnMetrics,
+    sentence: str,
+    chunk_idx: int,
+    prev_done: asyncio.Event | None,
+    my_done: asyncio.Event,
+    cancel_evt: asyncio.Event,
+) -> None:
+    """Stream one sentence's audio to the browser as Cartesia produces it.
+
+    Two architectural rules:
+
+      * **PCM is forwarded incrementally** — every Cartesia `chunk` event
+        becomes one `tts.audio.chunk` websocket message. The browser's
+        WebAudio scheduler stitches consecutive sub-chunks gaplessly via
+        the same `nextStartTime` mechanism it already uses for sentences,
+        so audio starts ~200ms after the request instead of ~800-1200ms.
+      * **Writes serialize per turn** — each sentence's task waits on
+        `prev_done` before sending its first sub-chunk. Generation runs
+        concurrently across sentences, but ordering on the wire is
+        preserved without buffering the whole sentence.
+
+    Visemes need word timestamps, which Cartesia emits *after* the audio
+    completes, so the *last* sub-chunk for the sentence carries the schedule
+    via a "patch" event the frontend understands (`tts.audio.schedule`).
+    """
+    voice_id = session.voice.get("voice") or None
+    speed = float(session.voice.get("speed") or 1.0)
+    tts_started = now_ms()
+    sub_idx = 0
+    pcm_collected: list[bytes] = []
+    words: list[str] = []
+    starts: list[float] = []
+    ends: list[float] = []
+    first_byte_ms: float | None = None
+
+    # Wait for the previous sentence's stream to finish writing before we
+    # start emitting our own. Generation already happened in parallel by the
+    # time we get here; this gate is purely about wire-order.
+    if prev_done is not None:
+        await prev_done.wait()
+    if cancel_evt.is_set():
+        my_done.set()
+        return
+
+    if not CARTESIA_API_KEY:
+        # No streaming Kokoro — fall back to the buffered path so we still
+        # produce audio, just without the streaming win.
+        chunk = await _generate_tts_chunk(session, turn, sentence, chunk_idx)
+        await _send_tts_chunk(send_lock, websocket, turn, chunk, final=True)
+        my_done.set()
+        return
+
+    try:
+        async for evt in cartesia_tts_stream(
+            sentence,
+            voice_id=voice_id,
+            speed=speed,
+            context_id=getattr(turn, "cartesia_context_id", None),
+            continue_=True,
+        ):
+            if cancel_evt.is_set():
+                break
+
+            if evt["type"] == "pcm":
+                pcm = evt["pcm"]
+                if first_byte_ms is None:
+                    first_byte_ms = evt["elapsed_ms"]
+                    # Honest "TTS provider time" for the HUD: when the first
+                    # audio bytes arrived from Cartesia, not when the full
+                    # clause finished generating.
+                    if turn.tts_first_audio_ms is None:
+                        turn.tts_first_audio_ms = round(now_ms() - turn.started_at_ms)
+                        turn.first_mouth_movement_ms = turn.tts_first_audio_ms
+                pcm_collected.append(pcm)
+                wav = _wrap_pcm_as_wav(pcm)
+                await _send(send_lock, websocket, {
+                    "type": "tts.audio.chunk",
+                    "turnId": turn.turn_id,
+                    "chunkIdx": chunk_idx,
+                    "subIdx": sub_idx,
+                    "audio_b64": base64.b64encode(wav).decode("ascii"),
+                    "mime": "audio/wav",
+                    "duration_ms": (len(pcm) / 2 / CARTESIA_SAMPLE_RATE) * 1000.0,
+                    # Visemes for sub-chunks are empty: the schedule arrives
+                    # with the timestamps event after all PCM is delivered.
+                    # The frontend falls back to amplitude-driven mouth motion
+                    # for the brief window before the schedule lands.
+                    "visemes": [],
+                    "phonemes": "",
+                    "final": False,
+                    "ttsFirstAudioMs": turn.tts_first_audio_ms,
+                    "firstMouthMovementMs": turn.first_mouth_movement_ms,
+                    "ttsGenerationMs": round(first_byte_ms),
+                    "generationMs": round(first_byte_ms),
+                })
+                sub_idx += 1
+
+            elif evt["type"] == "timestamps":
+                words += evt["words"]
+                starts += evt["starts"]
+                ends += evt["ends"]
+
+        # All PCM delivered. Build the viseme schedule and send it as a
+        # follow-up event keyed by (turnId, chunkIdx) so the frontend can
+        # attach it to the already-queued audio.
+        full_pcm = b"".join(pcm_collected)
+        duration_ms = (len(full_pcm) / 2 / CARTESIA_SAMPLE_RATE) * 1000.0
+        if words:
+            schedule = _build_schedule_from_words(words, starts, ends, duration_ms)
+        else:
+            schedule = _build_schedule_fallback(sentence, duration_ms)
+        await _send(send_lock, websocket, {
+            "type": "tts.audio.schedule",
+            "turnId": turn.turn_id,
+            "chunkIdx": chunk_idx,
+            "visemes": schedule,
+            "duration_ms": duration_ms,
+        })
+    except Exception as exc:
+        print(f"[tts] streaming chunk {chunk_idx} failed: {exc!r}")
+        # Best-effort: emit an empty final marker so the client doesn't hang
+        # waiting for more audio.
+        await _send(send_lock, websocket, {
+            "type": "tts.audio.error",
+            "turnId": turn.turn_id,
+            "chunkIdx": chunk_idx,
+            "message": str(exc),
+        })
+    finally:
+        my_done.set()
+
+
 async def _generate_tts_chunk(
     session: SessionRecord,
     turn: TurnMetrics,
@@ -186,9 +385,8 @@ async def _generate_tts_chunk(
 ) -> dict:
     """Generate one TTS chunk (audio + visemes). Pure compute, no socket write.
 
-    Cartesia is the primary path: ~200ms first byte, returns 24kHz PCM plus
-    word-level timestamps which we project onto Oculus visemes. Kokoro is used
-    as a fallback only when CARTESIA_API_KEY is missing or the request fails.
+    Used only by the Kokoro fallback path now — the Cartesia path streams
+    sub-chunks directly via `_stream_tts_sentence`.
     """
     voice_id = session.voice.get("voice") or None
     speed = float(session.voice.get("speed") or 1.0)
@@ -196,18 +394,24 @@ async def _generate_tts_chunk(
 
     if CARTESIA_API_KEY:
         try:
-            wav_bytes, visemes, duration_ms = await cartesia_tts(sentence, voice_id=voice_id, speed=speed)
+            wav_bytes, visemes, duration_ms, first_byte_ms = await cartesia_tts(
+                sentence,
+                voice_id=voice_id,
+                speed=speed,
+                context_id=getattr(turn, "cartesia_context_id", None),
+                continue_=True,
+            )
             return {
                 "chunk_idx": chunk_idx,
                 "wav_bytes": wav_bytes,
                 "visemes": visemes,
                 "duration_ms": duration_ms,
                 "phonemes": "",
-                "tts_generation_ms": round(now_ms() - tts_started),
+                # Honest provider time = first-byte, not full generation.
+                "tts_generation_ms": round(first_byte_ms),
                 "provider": "cartesia",
             }
         except Exception as exc:
-            # Surface to logs; fall through to Kokoro so the conversation still works.
             print(f"[tts] Cartesia failed for chunk {chunk_idx}: {exc!r} — falling back to Kokoro")
 
     # Kokoro fallback (slower but self-hosted).
@@ -233,10 +437,13 @@ async def _send_tts_chunk(
     websocket: WebSocket,
     turn: TurnMetrics,
     chunk: dict,
+    final: bool = True,
 ) -> None:
-    """Emit one TTS chunk in order. Visemes are inlined in the audio event
-    (avoids race in which a later sentence's viseme.batch overwrites the
-    schedule used by the currently playing chunk on the frontend)."""
+    """Emit one buffered TTS chunk (Kokoro fallback path only).
+
+    The Cartesia streaming path uses `_stream_tts_sentence` instead, which
+    forwards Cartesia PCM events to the browser as they arrive.
+    """
     if turn.tts_first_audio_ms is None:
         turn.tts_first_audio_ms = round(now_ms() - turn.started_at_ms)
         turn.first_mouth_movement_ms = turn.tts_first_audio_ms
@@ -250,9 +457,10 @@ async def _send_tts_chunk(
         "duration_ms": chunk["duration_ms"],
         "visemes": chunk["visemes"],
         "phonemes": chunk["phonemes"],
-        "final": True,
+        "final": final,
         "ttsFirstAudioMs": turn.tts_first_audio_ms,
         "firstMouthMovementMs": turn.first_mouth_movement_ms,
+        "ttsGenerationMs": chunk["tts_generation_ms"],
         "generationMs": chunk["tts_generation_ms"],
     })
 
@@ -266,7 +474,13 @@ async def _process_turn(
     turn = session.start_turn()
     full_reply = ""
     sentence_buffer = ""
-    gen_tasks: list[asyncio.Task] = []
+    # Each sentence becomes one task that streams Cartesia → websocket and
+    # signals its `done` event when finished. The next sentence's task waits
+    # on the previous `done` before emitting its first sub-chunk, so wire
+    # order is preserved while generation runs concurrently.
+    sentence_tasks: list[asyncio.Task] = []
+    sentence_done_events: list[asyncio.Event] = []
+    cancel_evt = asyncio.Event()
     chunk_idx = 0
     session.add_message("user", text)
     turn.transcript_final_ms = round(now_ms() - turn.started_at_ms)
@@ -274,24 +488,17 @@ async def _process_turn(
     await _send(send_lock, websocket, {"type": "transcript.final", "turnId": turn.turn_id, "text": text})
     await _send(send_lock, websocket, {"type": "avatar.state", "turnId": turn.turn_id, "state": "thinking"})
 
-    send_idx = 0  # next task index to emit (must send in spawn order)
-
-    async def flush_ready() -> None:
-        """Send any TTS tasks that completed, in spawn order, without blocking."""
-        nonlocal send_idx
-        while send_idx < len(gen_tasks) and gen_tasks[send_idx].done():
-            try:
-                chunk = await gen_tasks[send_idx]
-                await _send_tts_chunk(send_lock, websocket, turn, chunk)
-            except Exception as exc:
-                print(f"[tts] chunk {send_idx} failed: {exc!r}")
-            send_idx += 1
-
     async def schedule_sentence(sentence: str) -> None:
         nonlocal chunk_idx
         idx = chunk_idx
         chunk_idx += 1
-        gen_tasks.append(asyncio.create_task(_generate_tts_chunk(session, turn, sentence, idx)))
+        my_done = asyncio.Event()
+        prev_done = sentence_done_events[-1] if sentence_done_events else None
+        sentence_done_events.append(my_done)
+        sentence_tasks.append(asyncio.create_task(_stream_tts_sentence(
+            send_lock, websocket, session, turn, sentence, idx,
+            prev_done, my_done, cancel_evt,
+        )))
 
     try:
         async for delta in _llm_text_stream(session, text):
@@ -309,31 +516,35 @@ async def _process_turn(
                 "llmFirstTokenMs": turn.llm_first_token_ms,
             })
             while True:
-                match = SENTENCE_END_RE.search(sentence_buffer)
-                if not match:
+                found = _find_split(sentence_buffer)
+                if not found:
                     break
-                split_at = match.start() + 1
+                split_at, kind = found
                 candidate = sentence_buffer[:split_at].strip()
                 sentence_buffer = sentence_buffer[split_at:].lstrip()
-                # Require at least 2 words to avoid TTS-ing abbreviation fragments
-                # like "Dr" or "1" that result from false-positive regex matches on
-                # "Dr. Smith" or "1. First point".  Re-attach to the buffer instead.
-                if candidate and len(candidate.split()) >= 2:
+                # Sentence ends keep the existing 2-word minimum so abbreviation
+                # fragments like "Dr." / "1." / "Mrs." re-attach instead of
+                # firing a tiny TTS call.
+                # Clause ends fire much more aggressively (1 word / 4 chars) so
+                # short discourse markers like "Hello," / "OK,"  / "So," can
+                # dispatch immediately. The first sentence's TTS now begins
+                # ~200ms after the LLM emits the first comma, instead of
+                # waiting for the full sentence to terminate.
+                min_words, min_chars = (2, 0) if kind == "sentence" else (1, 4)
+                if (
+                    candidate
+                    and len(candidate.split()) >= min_words
+                    and len(candidate) >= min_chars
+                ):
                     await schedule_sentence(candidate)
                 elif candidate:
                     sentence_buffer = candidate + " " + sentence_buffer
-            # Eagerly emit any TTS chunks that finished while the LLM was streaming.
-            await flush_ready()
 
         if sentence_buffer.strip():
             await schedule_sentence(sentence_buffer.strip())
-        # Send any remaining tasks in spawn order (awaiting those not yet done).
-        for i in range(send_idx, len(gen_tasks)):
-            try:
-                chunk = await gen_tasks[i]
-                await _send_tts_chunk(send_lock, websocket, turn, chunk)
-            except Exception as exc:
-                print(f"[tts] chunk {i} failed: {exc!r}")
+        # Wait for every sentence stream to finish writing to the wire.
+        if sentence_tasks:
+            await asyncio.gather(*sentence_tasks, return_exceptions=True)
         session.add_message("assistant", full_reply.strip())
         session.finish_turn(turn)
         await _send(send_lock, websocket, {"type": "metrics", **session.metrics_summary()})
@@ -341,7 +552,8 @@ async def _process_turn(
         await _send(send_lock, websocket, {"type": "turn.complete", "turnId": turn.turn_id, "text": full_reply.strip()})
     except asyncio.CancelledError:
         session.cancel_requested = True
-        for task in gen_tasks:
+        cancel_evt.set()
+        for task in sentence_tasks:
             task.cancel()
         session.finish_turn(turn, cancelled=True)
         await _send(send_lock, websocket, {"type": "turn.cancelled", "turnId": turn.turn_id})

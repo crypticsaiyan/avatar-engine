@@ -17,7 +17,14 @@ export function useVoiceInput({ onFinalTranscript, onInterimTranscript, engine =
   const recogRef = useRef(null);
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
+  // performance.now() at the user gesture that *started* the hold.
+  // Used only as a fallback; per-stage latency is measured from `releasedAtRef`
+  // (mic-release) so we don't include the speaking duration in STT/LLM/TTS.
   const startedAtRef = useRef(0);
+  // performance.now() at the user gesture that *ended* the hold (mic-release).
+  // STT latency = transcript-arrival - releasedAtRef. This is what the user
+  // actually feels: "I let go of the button, how long until something happens?"
+  const releasedAtRef = useRef(0);
   // Deepgram streaming refs — kept here so stopListening can tear them down
   // even if the component re-renders mid-stream.
   const dgWsRef = useRef(null);
@@ -64,8 +71,10 @@ export function useVoiceInput({ onFinalTranscript, onInterimTranscript, engine =
         onInterimTranscript?.(interimText);
       }
       if (finalText) {
-        if (startedAtRef.current) {
-          setSttLatencyMs(Math.round(performance.now() - startedAtRef.current));
+        // Only count time AFTER mic-release. Counting from mic-press would
+        // bake the user's speaking duration (often 2-5s) into the STT number.
+        if (releasedAtRef.current) {
+          setSttLatencyMs(Math.round(performance.now() - releasedAtRef.current));
         }
         setInterim("");
         onFinalTranscript?.(finalText.trim());
@@ -126,7 +135,7 @@ export function useVoiceInput({ onFinalTranscript, onInterimTranscript, engine =
           // Skip silence/click-through: <0.3s of audio is almost certainly
           // empty and triggers Whisper's "Thank you." hallucination.
           if (blob.size < 6000) {
-            setSttLatencyMs(Math.round(performance.now() - startedAtRef.current));
+            setSttLatencyMs(Math.round(performance.now() - releasedAtRef.current));
             return;
           }
           const form = new FormData();
@@ -137,7 +146,8 @@ export function useVoiceInput({ onFinalTranscript, onInterimTranscript, engine =
           });
           if (!res.ok) throw new Error(`Transcription HTTP ${res.status}`);
           const data = await res.json();
-          setSttLatencyMs(Math.round(performance.now() - startedAtRef.current));
+          // Whisper is batch: this is the round-trip from mic-release to text.
+          setSttLatencyMs(Math.round(performance.now() - releasedAtRef.current));
           // Backend returns {text:"", rejected:"hallucination"} for known
           // YouTube boilerplate; treat that as silence too.
           const cleaned = (data.text || "").trim();
@@ -270,7 +280,9 @@ export function useVoiceInput({ onFinalTranscript, onInterimTranscript, engine =
       dgInterimRef.current = "";
       setInterim("");
       if (accumulated) {
-        setSttLatencyMs(Math.round(performance.now() - startedAtRef.current));
+        // Mic-release → final transcript landed in the accumulator. This
+        // excludes the user's speaking time (which ran from press to release).
+        setSttLatencyMs(Math.round(performance.now() - releasedAtRef.current));
         onFinalTranscript?.(accumulated);
       }
     }, flushAfter);
@@ -291,6 +303,7 @@ export function useVoiceInput({ onFinalTranscript, onInterimTranscript, engine =
     setError(null);
     setSttLatencyMs(null);
     startedAtRef.current = performance.now();
+    releasedAtRef.current = 0; // re-stamped on stopListening
     if (useDeepgram) {
       startDeepgramStream();
       return;
@@ -305,9 +318,10 @@ export function useVoiceInput({ onFinalTranscript, onInterimTranscript, engine =
 
   const stopListening = useCallback(() => {
     if (!listening) return;
-    // Reset timer here so sttLatencyMs = time from speech-end to transcript,
-    // not total speaking duration.
-    startedAtRef.current = performance.now();
+    // Stamp mic-release. STT latency is measured from this point, not from
+    // mic-press, because including speaking time in "STT" is misleading —
+    // the user perceives latency as "I let go, how long until response?".
+    releasedAtRef.current = performance.now();
     if (useDeepgram) {
       stopDeepgramStream();
       return;

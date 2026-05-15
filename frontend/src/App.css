@@ -322,6 +322,44 @@ body {
   color: var(--error);
 }
 
+/* Stop Button */
+@keyframes stop-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.3); }
+  50%       { box-shadow: 0 0 0 5px rgba(220, 38, 38, 0); }
+}
+
+.stop-btn {
+  padding: 12px 18px;
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: not-allowed;
+  opacity: 0.3;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.stop-btn--active {
+  opacity: 1;
+  cursor: pointer;
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.5);
+  animation: stop-pulse 1.8s ease-in-out infinite;
+}
+
+.stop-btn--active:hover {
+  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.06);
+}
+
+.stop-btn--active:active {
+  transform: scale(0.97);
+}
+
 /* Responsive: stack on mobile */
 @media (max-width: 768px) {
   .app-layout {

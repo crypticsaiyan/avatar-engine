@@ -10,12 +10,13 @@ function base64ToBlob(b64, mime = "audio/wav") {
 
 function emptyLatency() {
   return {
-    sttMs: null,
-    llmFirstTokenMs: null,
-    ttsFirstAudioMs: null,
-    audioStartMs: null,
-    firstMouthP50Ms: null,
-    firstMouthP95Ms: null,
+    sttMs: null,            // mic-release → final transcript
+    llmFirstTokenMs: null,  // text.send → first LLM delta
+    ttsMs: null,            // pure TTS provider time on the first chunk
+    ttsFirstAudioMs: null,  // text.send → first audio chunk emitted by server (legacy)
+    audioMs: null,          // text.send → first audio chunk arrived in browser
+    firstMouthP50Ms: null,  // session p50 of `firstMouthMovement`
+    firstMouthP95Ms: null,  // session p95 of `firstMouthMovement`
   };
 }
 
@@ -37,6 +38,7 @@ export function useRealtimeSession({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [streamingReply, setStreamingReply] = useState("");
+  const streamingReplyRef = useRef("");
   const [avatarStatus, setAvatarStatus] = useState("idle");
   const [amplitude, setAmplitude] = useState(0);
   const [latency, setLatency] = useState(emptyLatency);
@@ -117,19 +119,26 @@ export function useRealtimeSession({
       source.connect(analyserRef.current);
 
       // Gapless scheduling: each chunk starts immediately after the previous.
+      // This is the same mechanism that joined sentences before; with sub-chunk
+      // streaming it now joins ~120ms PCM windows from inside one sentence too.
       const now = ctx.currentTime;
       const startTime = Math.max(now + 0.02, nextStartTimeRef.current);
       source.start(startTime);
       nextStartTimeRef.current = startTime + audioBuf.duration;
       activeSourcesRef.current.add(source);
 
-      // Push a schedule entry for this chunk immediately (before the timeout
-      // fires) so the render loop can check elapsedSec < 0 and skip it until
-      // audio actually starts — eliminates lips-before-audio.
+      // Push a schedule entry keyed by (turnId, chunkIdx, subIdx) so the
+      // followup `tts.audio.schedule` event can find the right entry to
+      // attach its viseme frames onto. Sub-chunks in the same `chunkIdx`
+      // share the eventual schedule; we just keep the first sub-chunk's
+      // entry as the schedule anchor.
       const msUntilStart = Math.max(0, (startTime - now) * 1000);
       const startedAtPerf = performance.now() + msUntilStart;
       if (!Array.isArray(visemeScheduleRef.current)) visemeScheduleRef.current = [];
       visemeScheduleRef.current.push({
+        turnId: evt.turnId,
+        chunkIdx: evt.chunkIdx,
+        subIdx: evt.subIdx ?? 0,
         visemes: evt.visemes?.length ? evt.visemes : [],
         audioStartedAt: startedAtPerf,
         durationMs: audioBuf.duration * 1000,
@@ -138,13 +147,16 @@ export function useRealtimeSession({
       const chunkReceivedAt = performance.now();
       const t1 = setTimeout(() => {
         setStatus("speaking");
-        // Measure from when transcript arrived (approximated via ttsFirstAudioMs
-        // server timestamp) plus the browser-side scheduling delay.
+        // `audioMs` = mic-release → first audible audio in the browser. It
+        // includes server pipeline time (ttsFirstAudioMs from the server)
+        // plus any browser-side scheduling delay between chunk-received and
+        // chunk-actually-playing. This is what users perceive as "the time
+        // until the avatar starts talking" and is the hackathon <300ms target.
         setLatency((prev) => {
-          if (prev.audioStartMs) return prev;
+          if (prev.audioMs) return prev;
           const serverToFirstAudio = evt.ttsFirstAudioMs || 0;
           const browserDelay = Math.round(performance.now() - chunkReceivedAt);
-          return { ...prev, audioStartMs: serverToFirstAudio + browserDelay };
+          return { ...prev, audioMs: serverToFirstAudio + browserDelay };
         });
         startAmpLoop();
       }, msUntilStart);
@@ -248,17 +260,49 @@ export function useRealtimeSession({
           setHistory((prev) => [...prev, { role: "user", content: evt.text }]);
           onTurn?.({ role: "user", content: evt.text });
         } else if (evt.type === "llm.delta") {
-          setStreamingReply((prev) => prev + evt.text);
+          setStreamingReply((prev) => {
+            const next = prev + evt.text;
+            streamingReplyRef.current = next;
+            return next;
+          });
           setLatency((prev) => prev.llmFirstTokenMs ? prev : { ...prev, llmFirstTokenMs: evt.llmFirstTokenMs || null });
         } else if (evt.type === "viseme.batch") {
           // Legacy event — current backend inlines visemes in tts.audio.chunk.
         } else if (evt.type === "tts.audio.chunk") {
+          // First chunk → record the pure-TTS provider time (Cartesia call
+          // alone) and the server-side end-to-end (text.send → first chunk
+          // emitted). The audioMs (browser-side first audible) is set inside
+          // enqueueAudio when the chunk actually starts playing.
           setLatency((prev) => ({
             ...prev,
-            ttsFirstAudioMs: prev.ttsFirstAudioMs || evt.ttsFirstAudioMs || evt.generationMs || null,
-            audioStartMs: prev.audioStartMs || null,
+            ttsMs: prev.ttsMs ?? evt.ttsGenerationMs ?? evt.generationMs ?? null,
+            ttsFirstAudioMs: prev.ttsFirstAudioMs ?? evt.ttsFirstAudioMs ?? null,
           }));
           enqueueAudio(evt);
+        } else if (evt.type === "tts.audio.schedule") {
+          // The streaming Cartesia path emits PCM sub-chunks first, then
+          // sends the per-clause viseme schedule once all word timestamps
+          // are in. We retroactively attach the schedule to the *first*
+          // schedule entry of this (turnId, chunkIdx) so the lip sync gets
+          // accurate phoneme frames; remaining sub-chunks rely on amplitude
+          // for the brief window before this event arrives (~50-100ms).
+          const entries = visemeScheduleRef.current;
+          if (Array.isArray(entries) && Array.isArray(evt.visemes)) {
+            const target = entries.find(
+              (s) => s.turnId === evt.turnId && s.chunkIdx === evt.chunkIdx,
+            );
+            if (target) {
+              // Re-base schedule t_start/t_end against the first sub-chunk's
+              // audioStartedAt — the schedule is in clip-relative seconds
+              // (0…duration) and we already store visemes that way.
+              target.visemes = evt.visemes;
+              if (typeof evt.duration_ms === "number") {
+                target.durationMs = evt.duration_ms;
+              }
+            }
+          }
+        } else if (evt.type === "tts.audio.error") {
+          console.warn("[realtime] tts chunk error:", evt.message);
         } else if (evt.type === "avatar.state") {
           // Local audio scheduling owns "speaking" and "idle" while sources are active.
           // Ignore server state changes that would override a playing chunk's status.
@@ -268,6 +312,7 @@ export function useRealtimeSession({
         } else if (evt.type === "turn.complete") {
           setHistory((prev) => [...prev, { role: "assistant", content: evt.text }]);
           onTurn?.({ role: "assistant", content: evt.text });
+          streamingReplyRef.current = "";
           setStreamingReply("");
           setLoading(false);
           activeTurnRef.current = null;
@@ -279,6 +324,12 @@ export function useRealtimeSession({
             setStatus("idle");
           }
         } else if (evt.type === "turn.cancelled") {
+          // Commit whatever partial response was streamed before cancellation
+          const partial = streamingReplyRef.current?.trim();
+          if (partial) {
+            setHistory((prev) => [...prev, { role: "assistant", content: partial + " ·· [stopped]" }]);
+          }
+          streamingReplyRef.current = "";
           setStreamingReply("");
           setLoading(false);
           activeTurnRef.current = null;
@@ -339,6 +390,7 @@ export function useRealtimeSession({
 
   const clearHistory = useCallback(() => {
     setHistory([]);
+    streamingReplyRef.current = "";
     setStreamingReply("");
     setLatency(emptyLatency());
   }, []);

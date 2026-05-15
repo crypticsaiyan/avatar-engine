@@ -132,37 +132,37 @@ function assetId(asset) {
 // Each doctor uses a distinct spread of indices across every category so
 // the resulting GLBs look visually different from each other.
 //
-// dr_chen     — Asian female cardiologist, precise/sharp look, glasses
-// dr_morrison — older white male GP, practical/tired look, light stubble
-// dr_patel    — South Asian male oncologist, warm professional, glasses
-// dr_williams — white female orthopedic surgeon, athletic/confident, no glasses
+// dr_chen     — Asian female cardiologist (skin=2, jacket-occassionwear-01, formal)
+// dr_morrison — older white male GP (skin=0, jacket-occassionwear-02, stubble)
+// dr_patel    — South Asian male oncologist (skin=4, jacket-occassionwear-02-blackwhite, glasses)
+// dr_williams — white female orthopedic surgeon (skin=1, jacket-occassionwear-01, athletic)
 const PERSONA_PICKS = {
   dr_chen: {
     gender: "female",
-    faceShape: 2,  eyeShape: 4,  noseShape: 1, lipShape: 3,
-    hair: 6,       top: 4,       bottom: 2,    shoes: 0,
+    faceShape: 0,  eyeShape: 4,  noseShape: 1, lipShape: 3,
+    hair: 6,       top: 1,       bottom: 3,    shoes: 2,
     skin: 2,       hairColor: 7, eyeColor: 2,
     glasses: 0,    facialHair: false,
   },
   dr_morrison: {
     gender: "male",
-    faceShape: 8,  eyeShape: 7,  noseShape: 5, lipShape: 6,
-    hair: 12,      top: 10,      bottom: 8,    shoes: 3,
+    faceShape: 5,  eyeShape: 7,  noseShape: 5, lipShape: 6,
+    hair: 12,      top: 1,       bottom: 6,    shoes: 1,
     skin: 0,       hairColor: 3, eyeColor: 0,
     glasses: false, facialHair: 2,
   },
   dr_patel: {
     gender: "male",
     faceShape: 3,  eyeShape: 2,  noseShape: 8, lipShape: 4,
-    hair: 8,       top: 15,      bottom: 10,   shoes: 5,
+    hair: 8,       top: 0,       bottom: 3,    shoes: 6,
     skin: 4,       hairColor: 0, eyeColor: 3,
     glasses: 1,    facialHair: false,
   },
   dr_williams: {
     gender: "female",
-    faceShape: 6,  eyeShape: 1,  noseShape: 3, lipShape: 1,
-    hair: 3,       top: 20,      bottom: 15,   shoes: 7,
-    skin: 0,       hairColor: 5, eyeColor: 1,
+    faceShape: 7,  eyeShape: 1,  noseShape: 3, lipShape: 1,
+    hair: 3,       top: 14,      bottom: 5,    shoes: 9,
+    skin: 1,       hairColor: 5, eyeColor: 1,
     glasses: false, facialHair: false,
   },
 };

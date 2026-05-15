@@ -15,6 +15,7 @@ import json
 import os
 import re
 import struct
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -150,16 +151,85 @@ async def cartesia_tts(
     sentence: str,
     voice_id: str | None = None,
     speed: float = 1.0,
-) -> tuple[bytes, list[dict[str, Any]], float]:
-    """Synthesize a sentence via Cartesia SSE.
+    context_id: str | None = None,
+    continue_: bool = False,
+) -> tuple[bytes, list[dict[str, Any]], float, float]:
+    """Synthesize a sentence via Cartesia SSE (non-streaming wrapper).
 
-    Returns (wav_bytes, viseme_schedule, duration_ms). Raises on auth/network failure
-    so the caller can fall back to demo audio or surface an error to the websocket.
+    Returns (wav_bytes, viseme_schedule, duration_ms, first_byte_ms).
+    `first_byte_ms` is the time (ms) from request start to the first PCM
+    chunk arriving — this is the honest "TTS provider latency" number that
+    should be shown on a latency HUD. The full-stream time (until the audio
+    is complete) tracks the audio duration itself, since Cartesia generates
+    roughly in real-time, so it's misleading as a "TTS cost" metric.
+
+    Pass a stable `context_id` (e.g. one per LLM turn) to thread multiple
+    sentences through the same Cartesia voice context. Cartesia keeps the
+    voice/style state warm between requests sharing a `context_id`, which
+    saves ~30-50ms of per-chunk first-byte overhead and makes stitched
+    sentences sound like one continuous utterance. Set `continue_=True` on
+    every chunk except the last; Cartesia uses this to keep the context open
+    so subsequent chunks can reuse it.
+    """
+    pcm_parts: list[bytes] = []
+    words: list[str] = []
+    starts: list[float] = []
+    ends: list[float] = []
+    first_byte_ms = 0.0
+
+    async for evt in cartesia_tts_stream(
+        sentence,
+        voice_id=voice_id,
+        speed=speed,
+        context_id=context_id,
+        continue_=continue_,
+    ):
+        if evt["type"] == "pcm":
+            if not pcm_parts:
+                first_byte_ms = evt["elapsed_ms"]
+            pcm_parts.append(evt["pcm"])
+        elif evt["type"] == "timestamps":
+            words += evt["words"]
+            starts += evt["starts"]
+            ends += evt["ends"]
+
+    pcm = b"".join(pcm_parts)
+    duration_ms = (len(pcm) / 2 / CARTESIA_SAMPLE_RATE) * 1000.0
+    wav = _wrap_pcm_as_wav(pcm)
+    if words:
+        schedule = _build_schedule_from_words(words, starts, ends, duration_ms)
+    else:
+        schedule = _build_schedule_fallback(sentence, duration_ms)
+    return wav, schedule, duration_ms, first_byte_ms
+
+
+async def cartesia_tts_stream(
+    sentence: str,
+    voice_id: str | None = None,
+    speed: float = 1.0,
+    context_id: str | None = None,
+    continue_: bool = False,
+):
+    """Streaming variant of `cartesia_tts`.
+
+    Yields events as Cartesia produces them:
+      {"type": "pcm",        "pcm": bytes, "elapsed_ms": float}
+      {"type": "timestamps", "words": [...], "starts": [...], "ends": [...]}
+      {"type": "done"}
+
+    The orchestrator can forward each PCM event to the browser immediately,
+    so audio playback starts within ~200ms of the request instead of waiting
+    for the full clause to finish generating (~800-1200ms for a 6-word
+    clause). This is the dominant first-turn latency win.
+
+    Use `cartesia_tts` (the wrapper above) when you need the full audio
+    buffer in one call — e.g. for the schedule/duration unit tests, or for
+    callers that don't want to manage incremental delivery.
     """
     if not CARTESIA_API_KEY:
         raise RuntimeError("CARTESIA_API_KEY is not configured")
 
-    body = {
+    body: dict[str, Any] = {
         "model_id": CARTESIA_MODEL_ID,
         "transcript": sentence,
         "voice": {"mode": "id", "id": voice_id or CARTESIA_DEFAULT_VOICE},
@@ -171,8 +241,10 @@ async def cartesia_tts(
         "language": "en",
         "add_timestamps": True,
     }
+    if context_id:
+        body["context_id"] = context_id
+        body["continue"] = bool(continue_)
     if speed and abs(speed - 1.0) > 0.01:
-        # Cartesia supports `speed` as a numeric multiplier in (0.5, 2.0).
         body["speed"] = max(0.5, min(speed, 2.0))
 
     headers = {
@@ -182,11 +254,7 @@ async def cartesia_tts(
         "Accept": "text/event-stream",
     }
 
-    pcm_parts: list[bytes] = []
-    words: list[str] = []
-    starts: list[float] = []
-    ends: list[float] = []
-
+    started = time.perf_counter()
     async with _get_sem():
         async with httpx.AsyncClient(timeout=CARTESIA_TIMEOUT) as client:
             async with client.stream("POST", CARTESIA_SSE_URL, headers=headers, json=body) as r:
@@ -211,27 +279,22 @@ async def cartesia_tts(
                         if event == "chunk":
                             b64 = data.get("data") or ""
                             if b64:
-                                pcm_parts.append(base64.b64decode(b64))
+                                yield {
+                                    "type": "pcm",
+                                    "pcm": base64.b64decode(b64),
+                                    "elapsed_ms": (time.perf_counter() - started) * 1000.0,
+                                }
                         elif event == "timestamps":
                             wt = data.get("word_timestamps") or {}
-                            words += wt.get("words") or []
-                            starts += wt.get("start") or []
-                            ends += wt.get("end") or []
+                            yield {
+                                "type": "timestamps",
+                                "words": wt.get("words") or [],
+                                "starts": wt.get("start") or [],
+                                "ends": wt.get("end") or [],
+                            }
                         elif event == "done":
-                            break
-
-    pcm = b"".join(pcm_parts)
-    duration_ms = (len(pcm) / 2 / CARTESIA_SAMPLE_RATE) * 1000.0
-    wav = _wrap_pcm_as_wav(pcm)
-    if words:
-        schedule = _build_schedule_from_words(words, starts, ends, duration_ms)
-    else:
-        # Cartesia sometimes omits word timestamps for very short clips
-        # (e.g. single words, interjections, "OK.", "Yes."). Fall back to
-        # spreading the sentence's grapheme-derived visemes evenly across
-        # the audio so the mouth still moves.
-        schedule = _build_schedule_fallback(sentence, duration_ms)
-    return wav, schedule, duration_ms
+                            yield {"type": "done"}
+                            return
 
 
 def _build_schedule_fallback(sentence: str, total_duration_ms: float) -> list[dict[str, Any]]:

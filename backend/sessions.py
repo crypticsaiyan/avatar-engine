@@ -34,6 +34,11 @@ class TurnMetrics:
     first_mouth_movement_ms: float | None = None
     completed_ms: float | None = None
     cancelled: bool = False
+    # Cartesia context_id for streaming continuation. All TTS chunks within
+    # one turn pass the same id so Cartesia treats them as a continuation of
+    # the same voice context — saves ~30-50ms per chunk and produces audio
+    # that sounds like one continuous utterance instead of stitched clips.
+    cartesia_context_id: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -67,7 +72,11 @@ class SessionRecord:
         self.updated_at_ms = now_ms()
 
     def start_turn(self) -> TurnMetrics:
-        turn = TurnMetrics(turn_id=str(uuid.uuid4()), started_at_ms=now_ms())
+        turn = TurnMetrics(
+            turn_id=str(uuid.uuid4()),
+            started_at_ms=now_ms(),
+            cartesia_context_id=str(uuid.uuid4()),
+        )
         self.active_turn_id = turn.turn_id
         self.cancel_requested = False
         self.turns.append(turn)

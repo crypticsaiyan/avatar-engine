@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { AvatarScene } from "../components/AvatarScene";
 import { useRealtimeSession } from "../hooks/useRealtimeSession";
 import { useVoiceInput } from "../hooks/useVoiceInput";
@@ -137,6 +137,14 @@ export function ProxaAvatar({
     onStateChange,
     onError,
   });
+  // Prime the WebAudio graph as soon as the component mounts. iOS Safari
+  // requires a user gesture to start an AudioContext, so the host page must
+  // mount <ProxaAvatar /> in response to one (e.g. inside an onClick handler).
+  // Doing this here hides the AudioContext setup behind the mount instead of
+  // the first mic press, eliminating ~30-80ms of first-turn audio latency.
+  useEffect(() => {
+    session.primeAudio?.();
+  }, [session.primeAudio]);
   return (
     <div className={className} style={{ width: "100%", height: "100%", position: "relative", ...style }}>
       <AvatarScene

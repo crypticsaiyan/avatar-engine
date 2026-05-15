@@ -25,6 +25,12 @@ DEEPGRAM_MODEL = os.getenv("DEEPGRAM_MODEL", "nova-3").strip()
 # which is what most Indian English speakers actually do.
 DEEPGRAM_LANGUAGE = os.getenv("DEEPGRAM_LANGUAGE", "multi").strip()
 DEEPGRAM_SAMPLE_RATE = int(os.getenv("DEEPGRAM_SAMPLE_RATE", "16000"))
+# Deepgram fires `is_final` after this much trailing silence. The frontend
+# accumulates Deepgram finals across the entire hold and only commits to the
+# LLM on mic-release, so a small value here just means the last-segment
+# flush after release happens nearly instantly. 100ms hits the wire perceptibly
+# faster than the 300ms default — the dominant gain on short utterances.
+DEEPGRAM_ENDPOINTING_MS = int(os.getenv("DEEPGRAM_ENDPOINTING_MS", "100"))
 
 
 def _deepgram_url() -> str:
@@ -35,11 +41,12 @@ def _deepgram_url() -> str:
         "channels": "1",
         "language": DEEPGRAM_LANGUAGE,
         "interim_results": "true",
-        # 800ms of silence ends an utterance. Lower values fire mid-sentence
-        # `is_final` events on natural between-word pauses, fragmenting the
-        # transcript. The frontend ultimately gates on mic-release, so this
-        # just controls how aggressive Deepgram's internal segmentation is.
-        "endpointing": "800",
+        # Endpointing controls how much trailing silence Deepgram requires
+        # before firing `is_final`. We keep this low (default 100ms) because
+        # the frontend buffers all `is_final` segments through the hold and
+        # only commits to the LLM on mic-release; aggressive endpointing just
+        # means that last-segment final lands faster after release.
+        "endpointing": str(DEEPGRAM_ENDPOINTING_MS),
         "smart_format": "true",
         "punctuate": "true",
         "vad_events": "true",

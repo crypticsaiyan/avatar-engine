@@ -12,44 +12,48 @@ const VISEMES = [
 
 const AVATAR_STYLES = {
   dr_chen: {
-    skin: "#d8a47f",
-    hair: "#171a20",
-    coat: "#1a3a5c",   // navy lab coat
-    pants: "#1f2937",  // dark charcoal trousers
-    shirt: "#f0f0f0",  // clean white undershirt/cuffs
-    shoes: "#1a1a1a",
+    // East Asian female — light warm skin, black hair
+    skin: "#f0c8a0",
+    hair: "#0d0d0d",
+    coat: "#8b1a1a",   // deep crimson blazer
+    pants: "#2a0e0e",  // near-black red-brown trousers
+    shirt: "#ff6b35",  // accent orange blouse
+    shoes: "#111111",
     glasses: true,
     hairScale: [1.05, 0.5, 0.86],
     expression: "skeptical",
   },
   dr_morrison: {
-    skin: "#e3b88e",
-    hair: "#6e5a48",
-    coat: "#4a4a4a",   // charcoal jacket
-    pants: "#6b5a3e",  // warm tan/khaki trousers
-    shirt: "#d0ccc8",  // off-white shirt
-    shoes: "#2c1f14",
+    // Older white male — ruddy fair skin, greying brown hair
+    skin: "#e8c4a0",
+    hair: "#7a6555",
+    coat: "#1a2744",   // deep navy blazer
+    pants: "#2e1e0e",  // dark espresso trousers
+    shirt: "#f5ede0",  // warm ivory shirt
+    shoes: "#1a0a00",
     glasses: false,
     hairScale: [0.92, 0.42, 0.82],
     expression: "busy",
   },
   dr_patel: {
-    skin: "#b87957",
-    hair: "#1d1716",
-    coat: "#6b2737",   // burgundy lab coat
-    pants: "#2d2d3a",  // near-black trousers
-    shirt: "#e8ddd0",  // warm cream shirt
-    shoes: "#111111",
+    // South Asian male — warm brown skin, dark hair
+    skin: "#c8845a",
+    hair: "#130f0e",
+    coat: "#1e4d2e",   // deep forest green blazer
+    pants: "#0e2818",  // very dark green trousers
+    shirt: "#f5e0b0",  // warm gold-cream shirt
+    shoes: "#0a0a0a",
     glasses: true,
     hairScale: [0.88, 0.48, 0.78],
     expression: "engaged",
   },
   dr_williams: {
-    skin: "#d4a07a",
-    hair: "#8b4513",
-    coat: "#1e5945",   // hunter green surgical coat
-    pants: "#1a3a2e",  // deep green scrub trousers
-    shirt: "#e8f0e8",  // light mint undershirt
+    // White female — warm medium skin, auburn hair
+    skin: "#e0b090",
+    hair: "#7a3010",
+    coat: "#6b2080",   // vivid purple blazer — distinct from others
+    pants: "#1a0828",  // deep plum trousers
+    shirt: "#fce8d8",  // peach-cream undershirt — echoes accent
     shoes: "#1a1a1a",
     glasses: false,
     hairScale: [1.08, 0.52, 0.9],
@@ -104,21 +108,48 @@ function expressionFor(status, persona) {
   return "neutral";
 }
 
-// Both lookup helpers accept an array ref: [{ visemes, audioStartedAt, durationMs }, ...].
-// Each entry covers the time window of one TTS chunk. The render loop finds the
-// entry whose window contains performance.now() and reads viseme frames from it.
+// Both lookup helpers accept an array ref:
+//   [{ turnId, chunkIdx, subIdx, visemes, audioStartedAt, durationMs }, ...]
+//
+// One TTS clause may produce multiple entries when streaming sub-chunks, all
+// sharing (turnId, chunkIdx). Visemes (clip-relative seconds) live on the
+// first sub-chunk after the matching `tts.audio.schedule` event arrives.
+//
+// The render loop:
+//   1. finds the *currently playing* sub-chunk via [audioStartedAt, +dur]
+//   2. looks up the clause anchor (subIdx === 0 for that turnId+chunkIdx)
+//   3. computes elapsed seconds from the clause anchor and picks the active
+//      viseme frame from anchor.visemes (which is in clause-relative time).
+
+function _findActive(entries, now) {
+  for (const s of entries) {
+    const elapsed = (now - s.audioStartedAt) / 1000;
+    if (elapsed < 0) continue;
+    if (elapsed > s.durationMs / 1000 + 0.1) continue;
+    return s;
+  }
+  return null;
+}
+
+function _findAnchor(entries, active) {
+  if (!active) return null;
+  if ((active.subIdx ?? 0) === 0) return active;
+  return entries.find(
+    (s) => s.turnId === active.turnId && s.chunkIdx === active.chunkIdx && (s.subIdx ?? 0) === 0,
+  ) || active;
+}
 
 function activeVisemeKeyFromSchedule(scheduleRef) {
   const entries = scheduleRef?.current;
   if (!Array.isArray(entries) || entries.length === 0) return null;
   const now = performance.now();
-  for (const s of entries) {
-    const elapsedSec = (now - s.audioStartedAt) / 1000;
-    if (elapsedSec < 0) continue;                      // chunk not started yet
-    if (elapsedSec > s.durationMs / 1000 + 0.1) continue; // chunk ended (100ms grace)
-    for (const f of s.visemes) {
-      if (elapsedSec >= f.t_start && elapsedSec < f.t_end) return f.viseme;
-    }
+  const active = _findActive(entries, now);
+  if (!active) return null;
+  const anchor = _findAnchor(entries, active);
+  if (!anchor || !anchor.visemes?.length) return null;
+  const elapsedSec = (now - anchor.audioStartedAt) / 1000;
+  for (const f of anchor.visemes) {
+    if (elapsedSec >= f.t_start && elapsedSec < f.t_end) return f.viseme;
   }
   return null;
 }
@@ -134,13 +165,13 @@ function visemeOpennessFromSchedule(scheduleRef) {
   const entries = scheduleRef?.current;
   if (!Array.isArray(entries) || entries.length === 0) return null;
   const now = performance.now();
-  for (const s of entries) {
-    const elapsedSec = (now - s.audioStartedAt) / 1000;
-    if (elapsedSec < 0) continue;
-    if (elapsedSec > s.durationMs / 1000 + 0.1) continue;
-    for (const f of s.visemes) {
-      if (elapsedSec >= f.t_start && elapsedSec < f.t_end) return VISEME_OPENNESS[f.viseme] ?? 0.4;
-    }
+  const active = _findActive(entries, now);
+  if (!active) return null;
+  const anchor = _findAnchor(entries, active);
+  if (!anchor || !anchor.visemes?.length) return null;
+  const elapsedSec = (now - anchor.audioStartedAt) / 1000;
+  for (const f of anchor.visemes) {
+    if (elapsedSec >= f.t_start && elapsedSec < f.t_end) return VISEME_OPENNESS[f.viseme] ?? 0.4;
   }
   return null;
 }

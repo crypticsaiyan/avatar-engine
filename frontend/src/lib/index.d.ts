@@ -66,6 +66,23 @@ export type ProxaAvatarProps = {
   style?: CSSProperties;
 };
 
+export type Latency = {
+  /** Mic-release → final transcript arrived. Excludes user speaking time. */
+  sttMs: number | null;
+  /** text.send → first LLM token streamed back. */
+  llmFirstTokenMs: number | null;
+  /** Pure TTS provider time on the first chunk (Cartesia call → bytes). */
+  ttsMs: number | null;
+  /** text.send → first audio chunk emitted by the server (server-side measurement). */
+  ttsFirstAudioMs: number | null;
+  /** text.send → first audible audio in the browser. Hackathon <300ms target. */
+  audioMs: number | null;
+  /** Session p50 of `audioMs` across all turns in this session. */
+  firstMouthP50Ms: number | null;
+  /** Session p95 of `audioMs` across all turns in this session. */
+  firstMouthP95Ms: number | null;
+};
+
 export type ProxaSession = {
   sessionInfo: unknown;
   connected: boolean;
@@ -73,7 +90,7 @@ export type ProxaSession = {
   streamingReply: string;
   loading: boolean;
   error: string | null;
-  latency: Record<string, number | null>;
+  latency: Latency;
   avatarStatus: string;
   amplitude: number;
   visemeScheduleRef: { current: unknown };

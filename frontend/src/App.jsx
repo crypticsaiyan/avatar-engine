@@ -1,16 +1,14 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { AvatarScene } from "./components/AvatarScene";
 import { PersonaSelector } from "./components/PersonaSelector";
 import { useRealtimeSession } from "./hooks/useRealtimeSession";
 import { useVoiceInput } from "./hooks/useVoiceInput";
-import { useBargeIn } from "./hooks/useBargeIn";
 import { LandingPage } from "./components/LandingPage";
 import "./App.css";
 
 export default function App() {
   const [started, setStarted] = useState(false);
   const [persona, setPersona] = useState(null);
-  const [bargeInEnabled, setBargeInEnabled] = useState(false);
   // STT engine — persists across reloads. Default to Whisper when the browser
   // lacks Web Speech (most iOS Safari); otherwise honor saved choice.
   const [sttEngine, setSttEngine] = useState(() => {
@@ -41,6 +39,17 @@ export default function App() {
     primeAudio,
   } = session;
 
+  // Prime the WebAudio graph the moment the user enters the demo (clicking
+  // "Start Demo" on the landing page). The AudioContext requires a user
+  // gesture on iOS Safari, so we pay that cost once during the page
+  // transition instead of inside the first mic-press handler — that shaves
+  // ~30-80ms off first-turn TTS startup latency on mobile and removes the
+  // possibility of "first audio chunk arrives before AudioContext is ready"
+  // races on slow devices.
+  useEffect(() => {
+    if (started) primeAudio?.();
+  }, [started, primeAudio]);
+
   const handleFinalTranscript = (transcript) => {
     if (persona) sendMessage(transcript);
   };
@@ -54,18 +63,6 @@ export default function App() {
     startListening,
     stopListening,
   } = useVoiceInput({ onFinalTranscript: handleFinalTranscript, engine: sttEngine });
-
-  const handleBargeIn = useCallback(() => {
-    abortPlayback();
-    startListening();
-  }, [abortPlayback, startListening]);
-
-  useBargeIn({
-    active: bargeInEnabled && avatarStatus === "speaking" && !listening,
-    onBargeIn: handleBargeIn,
-    threshold: 0.18,
-    holdMs: 280,
-  });
 
   const avatarUrl = persona?.avatarUrl ?? null;
   const visibleAvatarStatus = listening ? "listening" : avatarStatus;
@@ -90,17 +87,18 @@ export default function App() {
           <span className={`status-pill status-pill--${visibleAvatarStatus}`}>
             {visibleAvatarStatus}
           </span>
+          {/* Each cell is annotated with what it actually measures so the
+              labels can't be misread. The headline number for the hackathon
+              <300ms target is "Total" — it's the only end-to-end value. */}
           <div className="latency-grid" aria-label="Latency measurements">
-            <span>STT</span>
+            <span title="Mic-release → final transcript arrived (excludes user speaking time)">STT</span>
             <strong>{visibleLatency.sttMs ? `${visibleLatency.sttMs}ms` : "--"}</strong>
-            <span>LLM</span>
+            <span title="text.send → first LLM token streamed back">LLM</span>
             <strong>{visibleLatency.llmFirstTokenMs ? `${visibleLatency.llmFirstTokenMs}ms` : "--"}</strong>
-            <span>TTS</span>
-            <strong>{visibleLatency.ttsFirstAudioMs ? `${visibleLatency.ttsFirstAudioMs}ms` : "--"}</strong>
-            <span>Audio</span>
-            <strong>{visibleLatency.audioStartMs ? `${visibleLatency.audioStartMs}ms` : "--"}</strong>
-            <span>P95</span>
-            <strong>{visibleLatency.firstMouthP95Ms ? `${visibleLatency.firstMouthP95Ms}ms` : "--"}</strong>
+            <span title="Cartesia TTS provider time on the first chunk (call → audio bytes returned)">TTS</span>
+            <strong>{visibleLatency.ttsMs ? `${visibleLatency.ttsMs}ms` : "--"}</strong>
+            <span title="text.send → first audio audible in the browser. Hackathon <300ms target.">Total</span>
+            <strong>{visibleLatency.audioMs ? `${visibleLatency.audioMs}ms` : "--"}</strong>
           </div>
         </div>
       </div>
@@ -158,15 +156,14 @@ export default function App() {
           >
             {listening ? "🎙 Listening…" : "Hold to Speak"}
           </button>
-          <label className="hint-pill" title="Speak while the avatar is talking to interrupt it. Requires headset to avoid self-trigger.">
-            <input
-              type="checkbox"
-              checked={bargeInEnabled}
-              onChange={(e) => setBargeInEnabled(e.target.checked)}
-              style={{ marginRight: 6 }}
-            />
-            🎙 barge-in {bargeInEnabled ? "ON" : "OFF"}
-          </label>
+          <button
+            className={`stop-btn ${avatarStatus === "speaking" ? "stop-btn--active" : ""}`}
+            onClick={abortPlayback}
+            disabled={avatarStatus !== "speaking"}
+            title="Stop the avatar's current response"
+          >
+            ⏹ Stop
+          </button>
           <label className="hint-pill" title="Web Speech is lowest latency on Chrome/Android. Whisper handles accents (e.g. Indian English) much better but adds ~200ms.">
             STT&nbsp;
             <select
