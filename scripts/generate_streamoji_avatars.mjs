@@ -132,10 +132,10 @@ function assetId(asset) {
 // Each doctor uses a distinct spread of indices across every category so
 // the resulting GLBs look visually different from each other.
 //
-// dr_chen     — Asian female cardiologist (skin=2, jacket-occassionwear-01, formal)
-// dr_morrison — older white male GP (skin=0, jacket-occassionwear-02, stubble)
-// dr_patel    — South Asian male oncologist (skin=4, jacket-occassionwear-02-blackwhite, glasses)
-// dr_williams — white female orthopedic surgeon (skin=1, jacket-occassionwear-01, athletic)
+// dr_chen     — Asian female cardiologist (skin=2, jacket-occassionwear-01, glasses) — regenerated
+// dr_morrison — older white male GP (skin=0, jacket-occassionwear-01, stubble) — regenerated
+// dr_patel    — South Asian male oncologist (skin=4, jacket-occassionwear-02, glasses) — credits ran out; using backup GLB
+// dr_williams — white female orthopedic surgeon (skin=1, jacket-occassionwear-02-blackwhite) — credits ran out; using backup GLB
 const PERSONA_PICKS = {
   dr_chen: {
     gender: "female",

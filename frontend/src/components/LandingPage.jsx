@@ -3,6 +3,8 @@ import { motion } from "framer-motion";
 import { AvatarScene } from "./AvatarScene";
 import "./LandingPage.css";
 
+const GITHUB_URL = "https://github.com/HackIndiaXYZ/conversation-ai-hackathon-2026-rtconvai";
+
 export function LandingPage({ onStart }) {
   return (
     <div className="landing-layout">
@@ -13,11 +15,11 @@ export function LandingPage({ onStart }) {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6 }}
       >
-        <div className="nav-logo">Proxa Labs</div>
+        <div className="nav-logo">Proxa Avatar Engine</div>
         <div className="nav-links">
-          <a href="#">GitHub Repo</a>
-          <a href="#">Architecture</a>
-          <a href="#">Demo Video</a>
+          <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href={`${GITHUB_URL}/blob/main/ARCHITECTURE.md`} target="_blank" rel="noopener noreferrer">Architecture</a>
+          <a href={`${GITHUB_URL}/blob/main/TECHNICAL_APPROACH.md`} target="_blank" rel="noopener noreferrer">Technical Approach</a>
           <motion.button 
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
@@ -37,7 +39,7 @@ export function LandingPage({ onStart }) {
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.5, delay: 0.1 }}
         >
-          Conversation AI Hackathon 2026 Submission <span>✧</span>
+          Conversation AI Hackathon 2026 <span>✧</span> Team RTconvAI
         </motion.div>
         <motion.h1 
           className="hero-title"
@@ -45,8 +47,8 @@ export function LandingPage({ onStart }) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.2 }}
         >
-          Open-source, low-latency avatars for<br />
-          <span className="hero-title-muted">Proxa Echo</span>
+          Real-time conversational AI avatars<br />
+          <span className="hero-title-muted">with phoneme-timed lip sync</span>
         </motion.h1>
         <motion.div 
           className="hero-actions"
@@ -55,7 +57,17 @@ export function LandingPage({ onStart }) {
           transition={{ duration: 0.6, delay: 0.3 }}
         >
           <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="btn-primary" onClick={onStart}>Try Interactive Demo</motion.button>
-          <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="btn-secondary">Watch Demo Video</motion.button>
+          <motion.a
+            href={GITHUB_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            className="btn-secondary"
+            style={{ textDecoration: "none", textAlign: "center" }}
+          >
+            View Source on GitHub
+          </motion.a>
         </motion.div>
 
         <motion.div 
@@ -65,10 +77,10 @@ export function LandingPage({ onStart }) {
           transition={{ duration: 0.8, delay: 0.5 }}
         >
           {[
-            { url: "/avatars/dr_morrison.glb", id: "dr_morrison" },
-            { url: "/avatars/dr_chen.glb", id: "dr_chen" },
-            { url: "/avatars/dr_patel.glb", id: "dr_patel" },
-            { url: "/avatars/dr_williams.glb", id: "dr_williams" }
+            { url: "/avatars/dr_chen.glb", id: "dr_chen", label: "Dr. Chen - Skeptical" },
+            { url: "/avatars/dr_morrison.glb", id: "dr_morrison", label: "Dr. Morrison - Thoughtful" },
+            { url: "/avatars/dr_patel.glb", id: "dr_patel", label: "Dr. Patel - Engaged" },
+            { url: "/avatars/dr_williams.glb", id: "dr_williams", label: "Dr. Williams - Positive" }
           ].map((avatar, index) => (
             <motion.div 
               key={index}
@@ -79,6 +91,7 @@ export function LandingPage({ onStart }) {
               whileHover={{ y: -10, boxShadow: "0 20px 40px rgba(0,0,0,0.1)" }}
             >
               <AvatarScene avatarUrl={avatar.url} persona={{ id: avatar.id }} />
+              <div className="avatar-card-label">{avatar.label}</div>
             </motion.div>
           ))}
         </motion.div>
@@ -93,8 +106,8 @@ export function LandingPage({ onStart }) {
           viewport={{ once: true, margin: "-100px" }}
           transition={{ duration: 0.6 }}
         >
-          <h2><span className="bold-text">Lifelike HCP Personas.</span> Web-based delivery with expressive facial animation and sub-300ms latency.</h2>
-          <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="btn-primary start-building" onClick={onStart}>Launch Roleplay</motion.button>
+          <h2><span className="bold-text">Phoneme-timed lip sync.</span> Persona-specific expressions. Sub-300ms warm latency. All in the browser.</h2>
+          <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="btn-primary start-building" onClick={onStart}>Launch Conversation</motion.button>
 
           <motion.div 
             className="feature-tabs"
@@ -115,23 +128,23 @@ export function LandingPage({ onStart }) {
               whileHover={{ x: 5 }}
             >
               <h3>Conversational Realism</h3>
-              <p>Speech synchronized to audio in real time. Latency under 300ms for natural face-to-face interaction.</p>
+              <p>Cartesia word timestamps projected to ARKit 52 blendshapes via a digraph-aware grapheme heuristic. Mouth shapes match phoneme content, not just loudness.</p>
             </motion.div>
             <motion.div 
               className="tab" 
               variants={{ hidden: { opacity: 0, x: -20 }, visible: { opacity: 1, x: 0 } }}
               whileHover={{ x: 5 }}
             >
-              <h3>Persona Configuration</h3>
-              <p>Configure the HCP's name, specialty, and dialogue behavior through dynamic system prompts.</p>
+              <h3>Expressive Personas</h3>
+              <p>Each HCP has a distinct resting expression (skeptical, engaged, positive, thinking) that stays visible at idle and during speech through a Math.max blend with the viseme map.</p>
             </motion.div>
             <motion.div 
               className="tab" 
               variants={{ hidden: { opacity: 0, x: -20 }, visible: { opacity: 1, x: 0 } }}
               whileHover={{ x: 5 }}
             >
-              <h3>Web-Based Delivery</h3>
-              <p>Runs directly in Chrome, Safari, and mobile browsers without requiring local software installation.</p>
+              <h3>Barge-in Interruption</h3>
+              <p>Dedicated mic VAD during avatar speech. User voice cancels TTS playback within ~150ms, just like interrupting a real person mid-sentence.</p>
             </motion.div>
           </motion.div>
         </motion.div>
@@ -167,8 +180,18 @@ export function LandingPage({ onStart }) {
             viewport={{ once: true, margin: "-100px" }}
             transition={{ duration: 0.6 }}
           >
-            <h2><span className="bold-text">Open-source & Enterprise-ready.</span> Built to scale without prohibitive token costs.</h2>
-            <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="btn-primary dark-btn">View GitHub Repo</motion.button>
+            <h2><span className="bold-text">Open-source. No vendor lock-in.</span> Every component is swappable: LLM, TTS, STT, avatar rig.</h2>
+            <motion.a
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              className="btn-primary dark-btn"
+              style={{ textDecoration: "none", display: "inline-block", textAlign: "center" }}
+            >
+              View GitHub Repo
+            </motion.a>
             <div className="stat-large">
               <motion.span 
                 className="stat-num"
@@ -177,9 +200,9 @@ export function LandingPage({ onStart }) {
                 viewport={{ once: true }}
                 transition={{ type: "spring", stiffness: 100, delay: 0.3 }}
               >
-                300<span className="percent">ms</span>
+                240<span className="percent">ms</span>
               </motion.span>
-              <p>latency target met for<br/>natural conversational feel</p>
+              <p>warm p50 latency from mic-release<br/>to first visible mouth movement</p>
             </div>
           </motion.div>
           <motion.div 
@@ -190,32 +213,45 @@ export function LandingPage({ onStart }) {
             transition={{ duration: 0.6, delay: 0.2 }}
           >
             <div className="chart-tabs">
-              <button className="chart-tab active">Latency Breakdown</button>
-              <button className="chart-tab">Integration Quality</button>
+              <button className="chart-tab active">Latency Pipeline</button>
+              <button className="chart-tab">Architecture</button>
             </div>
             <div className="bar-chart">
               <div className="bar-row">
-                <span className="bar-label">Proxa</span>
+                <span className="bar-label">STT</span>
                 <motion.div 
                   className="bar anam-bar"
                   initial={{ width: 0 }}
-                  whileInView={{ width: "100%" }}
+                  whileInView={{ width: "30%" }}
                   viewport={{ once: true }}
                   transition={{ duration: 1, ease: "easeOut", delay: 0.4 }}
                 ></motion.div>
+                <span className="bar-value">~130ms</span>
               </div>
               <div className="bar-row">
-                <span className="bar-label">Third-party</span>
+                <span className="bar-label">LLM</span>
                 <motion.div 
-                  className="bar other-bar"
+                  className="bar anam-bar"
                   initial={{ width: 0 }}
-                  whileInView={{ width: "70%" }}
+                  whileInView={{ width: "20%" }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 1, ease: "easeOut", delay: 0.5 }}
+                ></motion.div>
+                <span className="bar-value">~90ms</span>
+              </div>
+              <div className="bar-row">
+                <span className="bar-label">TTS</span>
+                <motion.div 
+                  className="bar anam-bar"
+                  initial={{ width: 0 }}
+                  whileInView={{ width: "40%" }}
                   viewport={{ once: true }}
                   transition={{ duration: 1, ease: "easeOut", delay: 0.6 }}
                 ></motion.div>
+                <span className="bar-value">~180ms</span>
               </div>
             </div>
-            <p className="chart-caption">Designed to eliminate reliance on closed third-party platforms, mitigating product risk and controlling costs for <span className="highlight-orange">Proxa Echo</span>.</p>
+            <p className="chart-caption">Streaming at every stage. Sentence-parallel TTS with sequential delivery eliminates inter-sentence gaps. Partial-transcript path kicks off LLM before mic-release for sub-300ms total.</p>
           </motion.div>
         </div>
 
@@ -227,7 +263,7 @@ export function LandingPage({ onStart }) {
           transition={{ duration: 0.8 }}
         >
           <div className="latency-text">
-            <h2><span className="bold-text">Sub-300ms latency.</span><br/><span className="latency-muted">Optimized for realistic clinical roleplay.</span></h2>
+            <h2><span className="bold-text">Drop-in React SDK.</span><br/><span className="latency-muted">&lt;ProxaAvatar /&gt; component + useProxaSession() hook. ESM + CJS bundles.</span></h2>
           </div>
         </motion.div>
       </section>
@@ -236,25 +272,28 @@ export function LandingPage({ onStart }) {
       <footer className="landing-footer">
         <div className="footer-content">
           <div className="footer-brand">
-            <h3>Proxa Labs</h3>
-            <p>Open-source conversational AI avatars for clinical roleplay.</p>
+            <h3>Proxa Avatar Engine</h3>
+            <p>Real-time conversational AI avatars. MIT licensed. Built by Team RTconvAI.</p>
           </div>
           <div className="footer-links">
             <div className="link-group">
               <h4>Project</h4>
-              <a href="#">GitHub Repository</a>
-              <a href="#">Architecture Doc</a>
-              <a href="#">Demo Video</a>
+              <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+              <a href={`${GITHUB_URL}/blob/main/ARCHITECTURE.md`} target="_blank" rel="noopener noreferrer">Architecture</a>
+              <a href={`${GITHUB_URL}/blob/main/TECHNICAL_APPROACH.md`} target="_blank" rel="noopener noreferrer">Technical Approach</a>
+              <a href={`${GITHUB_URL}/blob/main/docs/INTEGRATION_GUIDE.md`} target="_blank" rel="noopener noreferrer">Integration Guide</a>
             </div>
             <div className="link-group">
-              <h4>Hackathon</h4>
-              <a href="#">Conversation AI 2026</a>
-              <a href="#">Submission Details</a>
+              <h4>Stack</h4>
+              <a href="https://groq.com" target="_blank" rel="noopener noreferrer">Groq (LLM + STT)</a>
+              <a href="https://cartesia.ai" target="_blank" rel="noopener noreferrer">Cartesia (TTS)</a>
+              <a href="https://deepgram.com" target="_blank" rel="noopener noreferrer">Deepgram (Streaming STT)</a>
+              <a href="https://threejs.org" target="_blank" rel="noopener noreferrer">Three.js + R3F</a>
             </div>
           </div>
         </div>
         <div className="footer-bottom">
-          <p>&copy; {new Date().getFullYear()} Proxa Labs. Built for Proxa Echo.</p>
+          <p>&copy; {new Date().getFullYear()} Team RTconvAI. MIT License. Conversation AI Hackathon 2026.</p>
         </div>
       </footer>
     </div>
