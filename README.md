@@ -158,8 +158,12 @@ docker compose up --build
 The app supports two rendering paths behind an error boundary + Suspense fallback — the demo never breaks on a missing GLB.
 
 **Path 1 — Streamoji GLBs (preferred):**  
-Drop `dr_chen.glb`, `dr_morrison.glb`, `dr_patel.glb`, `dr_williams.glb` into `frontend/public/avatars/`.  
-Generate them with your Streamoji client credentials:
+Drop `dr_chen.glb`, `dr_morrison.glb`, `dr_patel.glb`, `dr_williams.glb` into `frontend/public/avatars/`.
+
+**Download pre-built GLBs (Google Drive):**  
+[https://drive.google.com/drive/u/0/folders/1J7OizxlbH1bwUHmAoGDT691xZH1dWWnU](https://drive.google.com/drive/u/0/folders/1J7OizxlbH1bwUHmAoGDT691xZH1dWWnU)
+
+Or regenerate with your Streamoji client credentials:
 
 ```bash
 node scripts/generate_streamoji_avatars.mjs
