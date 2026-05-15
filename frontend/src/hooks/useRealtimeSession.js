@@ -251,9 +251,11 @@ export function useRealtimeSession({
           }));
           enqueueAudio(evt);
         } else if (evt.type === "avatar.state") {
-          // Backend emits "speaking" on first LLM token — far before audio is ready.
-          // We let local audio scheduling drive "speaking"; only honor non-speaking states.
-          if (evt.state !== "speaking") setStatus(evt.state || "idle");
+          // Local audio scheduling owns "speaking" and "idle" while sources are active.
+          // Ignore server state changes that would override a playing chunk's status.
+          if (evt.state === "speaking") return;
+          if (activeSourcesRef.current.size > 0) return;
+          setStatus(evt.state || "idle");
         } else if (evt.type === "turn.complete") {
           setHistory((prev) => [...prev, { role: "assistant", content: evt.text }]);
           onTurn?.({ role: "assistant", content: evt.text });

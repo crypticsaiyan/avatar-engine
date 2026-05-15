@@ -32,6 +32,17 @@ CARTESIA_DEFAULT_VOICE = (
 CARTESIA_SAMPLE_RATE = int(os.getenv("CARTESIA_SAMPLE_RATE", "24000"))
 CARTESIA_SSE_URL = "https://api.cartesia.ai/tts/sse"
 CARTESIA_TIMEOUT = float(os.getenv("CARTESIA_TIMEOUT", "20"))
+# Free tier allows 2 concurrent requests. Cap at 1 so bursts of 3-4 sentences
+# don't hit 429.  Set CARTESIA_CONCURRENCY=2 if on a paid plan.
+_CARTESIA_SEM: asyncio.Semaphore | None = None
+
+
+def _get_sem() -> asyncio.Semaphore:
+    global _CARTESIA_SEM
+    if _CARTESIA_SEM is None:
+        limit = int(os.getenv("CARTESIA_CONCURRENCY", "1"))
+        _CARTESIA_SEM = asyncio.Semaphore(limit)
+    return _CARTESIA_SEM
 
 
 @dataclass
@@ -139,7 +150,6 @@ async def cartesia_tts(
     sentence: str,
     voice_id: str | None = None,
     speed: float = 1.0,
-    context_id: str | None = None,
 ) -> tuple[bytes, list[dict[str, Any]], float]:
     """Synthesize a sentence via Cartesia SSE.
 
@@ -161,8 +171,6 @@ async def cartesia_tts(
         "language": "en",
         "add_timestamps": True,
     }
-    if context_id:
-        body["context_id"] = context_id
     if speed and abs(speed - 1.0) > 0.01:
         # Cartesia supports `speed` as a numeric multiplier in (0.5, 2.0).
         body["speed"] = max(0.5, min(speed, 2.0))
@@ -179,37 +187,38 @@ async def cartesia_tts(
     starts: list[float] = []
     ends: list[float] = []
 
-    async with httpx.AsyncClient(timeout=CARTESIA_TIMEOUT) as client:
-        async with client.stream("POST", CARTESIA_SSE_URL, headers=headers, json=body) as r:
-            if r.status_code != 200:
-                err_body = (await r.aread()).decode("utf-8", errors="replace")
-                raise RuntimeError(f"Cartesia {r.status_code}: {err_body[:200]}")
-            event = ""
-            async for line in r.aiter_lines():
-                if not line:
-                    continue
-                if line.startswith("event:"):
-                    event = line[6:].strip()
-                    continue
-                if line.startswith("data:"):
-                    payload = line[5:].strip()
-                    if not payload:
+    async with _get_sem():
+        async with httpx.AsyncClient(timeout=CARTESIA_TIMEOUT) as client:
+            async with client.stream("POST", CARTESIA_SSE_URL, headers=headers, json=body) as r:
+                if r.status_code != 200:
+                    err_body = (await r.aread()).decode("utf-8", errors="replace")
+                    raise RuntimeError(f"Cartesia {r.status_code}: {err_body[:200]}")
+                event = ""
+                async for line in r.aiter_lines():
+                    if not line:
                         continue
-                    try:
-                        data = json.loads(payload)
-                    except json.JSONDecodeError:
+                    if line.startswith("event:"):
+                        event = line[6:].strip()
                         continue
-                    if event == "chunk":
-                        b64 = data.get("data") or ""
-                        if b64:
-                            pcm_parts.append(base64.b64decode(b64))
-                    elif event == "timestamps":
-                        wt = data.get("word_timestamps") or {}
-                        words += wt.get("words") or []
-                        starts += wt.get("start") or []
-                        ends += wt.get("end") or []
-                    elif event == "done":
-                        break
+                    if line.startswith("data:"):
+                        payload = line[5:].strip()
+                        if not payload:
+                            continue
+                        try:
+                            data = json.loads(payload)
+                        except json.JSONDecodeError:
+                            continue
+                        if event == "chunk":
+                            b64 = data.get("data") or ""
+                            if b64:
+                                pcm_parts.append(base64.b64decode(b64))
+                        elif event == "timestamps":
+                            wt = data.get("word_timestamps") or {}
+                            words += wt.get("words") or []
+                            starts += wt.get("start") or []
+                            ends += wt.get("end") or []
+                        elif event == "done":
+                            break
 
     pcm = b"".join(pcm_parts)
     duration_ms = (len(pcm) / 2 / CARTESIA_SAMPLE_RATE) * 1000.0

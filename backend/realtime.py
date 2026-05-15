@@ -5,7 +5,6 @@ import base64
 import json
 import os
 import re
-import uuid
 from typing import Any
 
 import httpx
@@ -176,7 +175,6 @@ async def _generate_tts_chunk(
     turn: TurnMetrics,
     sentence: str,
     chunk_idx: int,
-    context_id: str | None = None,
 ) -> dict:
     """Generate one TTS chunk (audio + visemes). Pure compute, no socket write.
 
@@ -190,7 +188,7 @@ async def _generate_tts_chunk(
 
     if CARTESIA_API_KEY:
         try:
-            wav_bytes, visemes, duration_ms = await cartesia_tts(sentence, voice_id=voice_id, speed=speed, context_id=context_id)
+            wav_bytes, visemes, duration_ms = await cartesia_tts(sentence, voice_id=voice_id, speed=speed)
             return {
                 "chunk_idx": chunk_idx,
                 "wav_bytes": wav_bytes,
@@ -269,9 +267,6 @@ async def _process_turn(
     await _send(send_lock, websocket, {"type": "avatar.state", "turnId": turn.turn_id, "state": "thinking"})
 
     send_idx = 0  # next task index to emit (must send in spawn order)
-    # Shared context_id so all TTS chunks in this turn use the same Cartesia
-    # prosody context → consistent volume and voice continuity across sentences.
-    turn_context_id = str(uuid.uuid4())
 
     async def flush_ready() -> None:
         """Send any TTS tasks that completed, in spawn order, without blocking."""
@@ -288,7 +283,7 @@ async def _process_turn(
         nonlocal chunk_idx
         idx = chunk_idx
         chunk_idx += 1
-        gen_tasks.append(asyncio.create_task(_generate_tts_chunk(session, turn, sentence, idx, context_id=turn_context_id)))
+        gen_tasks.append(asyncio.create_task(_generate_tts_chunk(session, turn, sentence, idx)))
 
     try:
         async for delta in _llm_text_stream(session, text):
@@ -310,13 +305,16 @@ async def _process_turn(
                 if not match:
                     break
                 split_at = match.start() + 1
-                sentence = sentence_buffer[:split_at].strip()
+                candidate = sentence_buffer[:split_at].strip()
                 sentence_buffer = sentence_buffer[split_at:].lstrip()
-                if sentence:
-                    await schedule_sentence(sentence)
+                # Require at least 2 words to avoid TTS-ing abbreviation fragments
+                # like "Dr" or "1" that result from false-positive regex matches on
+                # "Dr. Smith" or "1. First point".  Re-attach to the buffer instead.
+                if candidate and len(candidate.split()) >= 2:
+                    await schedule_sentence(candidate)
+                elif candidate:
+                    sentence_buffer = candidate + " " + sentence_buffer
             # Eagerly emit any TTS chunks that finished while the LLM was streaming.
-            # This lets chunk 0 reach the browser before LLM completes, eliminating
-            # the gap between sentence 1 and sentence 2 in multi-sentence replies.
             await flush_ready()
 
         if sentence_buffer.strip():
