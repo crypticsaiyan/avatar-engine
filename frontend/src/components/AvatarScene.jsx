@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, Suspense, Component } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, Environment, useGLTF } from "@react-three/drei";
+import { Plane, Vector3, MeshStandardMaterial, Color } from "three";
 
 const VISEMES = [
   "viseme_aa", "viseme_E", "viseme_I", "viseme_O", "viseme_U",
@@ -146,20 +147,26 @@ function rememberRest(node) {
 // Maps a phoneme viseme to a weighted combination of ARKit blendshapes.
 const ARKIT_VISEME_MAP = {
   sil: {},
-  aa: { jawOpen: 0.85 },
-  E:  { jawOpen: 0.35, mouthSmileLeft: 0.35, mouthSmileRight: 0.35 },
-  I:  { jawOpen: 0.18, mouthStretchLeft: 0.4, mouthStretchRight: 0.4 },
-  O:  { jawOpen: 0.45, mouthFunnel: 0.65, mouthPucker: 0.25 },
-  U:  { jawOpen: 0.22, mouthPucker: 0.7 },
-  PP: { mouthClose: 0.85, mouthRollLower: 0.25, mouthRollUpper: 0.25, mouthShrugLower: 0.15 },
-  FF: { mouthLowerDownLeft: 0.45, mouthLowerDownRight: 0.45, mouthUpperUpLeft: 0.15, mouthUpperUpRight: 0.15 },
-  TH: { jawOpen: 0.18, tongueOut: 0.4 },
-  DD: { jawOpen: 0.22, mouthShrugUpper: 0.2 },
-  kk: { jawOpen: 0.28 },
-  CH: { jawOpen: 0.22, mouthFunnel: 0.45 },
-  SS: { jawOpen: 0.12, mouthStretchLeft: 0.3, mouthStretchRight: 0.3 },
-  nn: { jawOpen: 0.18, mouthShrugUpper: 0.18 },
-  RR: { jawOpen: 0.22, mouthFunnel: 0.4 },
+  aa:  { jawOpen: 0.85, cheekPuff: 0.08 },
+  E:   { jawOpen: 0.35, mouthSmileLeft: 0.4, mouthSmileRight: 0.4,
+         cheekSquintLeft: 0.3, cheekSquintRight: 0.3,
+         mouthDimpleLeft: 0.2, mouthDimpleRight: 0.2 },
+  I:   { jawOpen: 0.18, mouthStretchLeft: 0.45, mouthStretchRight: 0.45,
+         cheekSquintLeft: 0.15, cheekSquintRight: 0.15 },
+  O:   { jawOpen: 0.45, mouthFunnel: 0.65, mouthPucker: 0.25, cheekPuff: 0.18 },
+  U:   { jawOpen: 0.22, mouthPucker: 0.75, cheekPuff: 0.12 },
+  PP:  { mouthClose: 0.85, mouthRollLower: 0.25, mouthRollUpper: 0.25,
+         mouthShrugLower: 0.15, mouthPressLeft: 0.45, mouthPressRight: 0.45 },
+  FF:  { mouthLowerDownLeft: 0.45, mouthLowerDownRight: 0.45,
+         mouthUpperUpLeft: 0.15, mouthUpperUpRight: 0.15 },
+  TH:  { jawOpen: 0.18, tongueOut: 0.4 },
+  DD:  { jawOpen: 0.25, mouthShrugUpper: 0.2, mouthShrugLower: 0.1 },
+  kk:  { jawOpen: 0.28, mouthShrugUpper: 0.1 },
+  CH:  { jawOpen: 0.22, mouthFunnel: 0.5, mouthPucker: 0.15 },
+  SS:  { jawOpen: 0.12, mouthStretchLeft: 0.3, mouthStretchRight: 0.3,
+         mouthDimpleLeft: 0.1, mouthDimpleRight: 0.1 },
+  nn:  { jawOpen: 0.18, mouthShrugUpper: 0.18 },
+  RR:  { jawOpen: 0.25, mouthFunnel: 0.35, mouthPucker: 0.1 },
 };
 
 // Union of all ARKit blendshapes that ever appear in the viseme map (used to relax inactive shapes).
@@ -254,9 +261,64 @@ function driveBoneBody(node, status, speech, expr, t) {
   }
 }
 
+// Clip everything below hip level so the full-body GLB appears as half-body (bust/torso up).
+// Streamoji avatars: feet y≈0, hips y≈0.98, chest y≈1.35, head y≈1.6.
+const HALF_BODY_PLANE = new Plane(new Vector3(0, 1, 0), -0.98);
+
 function AvatarModel({ url, amplitude, status, persona, visemeScheduleRef }) {
   const { scene } = useGLTF(url);
+  const { gl } = useThree();
   const blinkRef = useRef({ next: 3, active: false, t0: 0 });
+
+  useEffect(() => {
+    gl.localClippingEnabled = true;
+    const style = pickStyle(persona);
+    // Replace watermarked clothing textures with clean solid-color materials.
+    // Streamoji_Body / Head / Hair / Teeth / Eyes are watermark-free — keep as-is.
+    const coatMat = new MeshStandardMaterial({
+      color: new Color(style.coat),
+      roughness: 0.7, metalness: 0.05,
+      clippingPlanes: [HALF_BODY_PLANE],
+    });
+    const shirtMat = new MeshStandardMaterial({
+      color: new Color(style.shirt || "#dce8ef"),
+      roughness: 0.8, metalness: 0.0,
+      clippingPlanes: [HALF_BODY_PLANE],
+    });
+    const OUTFIT_MAT = {
+      Streamoji_Outfit_Top: coatMat,
+      Streamoji_Outfit_Bottom: coatMat,
+      Streamoji_Outfit_Footwear: shirtMat,
+      Streamoji_Hands: shirtMat,
+    };
+    scene.traverse((node) => {
+      if (!node.isMesh) return;
+      const replacement = OUTFIT_MAT[node.name];
+      if (replacement) {
+        node.userData._origMat = node.material;
+        node.material = replacement;
+        return;
+      }
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      for (const mat of mats) {
+        if (mat) mat.clippingPlanes = [HALF_BODY_PLANE];
+      }
+    });
+    return () => {
+      coatMat.dispose();
+      shirtMat.dispose();
+      scene.traverse((node) => {
+        if (!node.isMesh) return;
+        if (node.userData._origMat) {
+          node.material = node.userData._origMat;
+          delete node.userData._origMat;
+          return;
+        }
+        const mats = Array.isArray(node.material) ? node.material : [node.material];
+        for (const mat of mats) { if (mat) mat.clippingPlanes = []; }
+      });
+    };
+  }, [scene, gl, persona]);
 
   useFrame(({ clock }, dt) => {
     const t = clock.getElapsedTime();
@@ -311,14 +373,32 @@ function AvatarModel({ url, amplitude, status, persona, visemeScheduleRef }) {
           }
           inf[idx] = inf[idx] + (target - inf[idx]) * lerpAlpha;
         }
-        if (d.eyeBlinkLeft !== undefined) inf[d.eyeBlinkLeft] = blinkVal;
+        if (d.eyeBlinkLeft  !== undefined) inf[d.eyeBlinkLeft]  = blinkVal;
         if (d.eyeBlinkRight !== undefined) inf[d.eyeBlinkRight] = blinkVal;
-        if (d.browDownLeft !== undefined) inf[d.browDownLeft] = expr === "skeptical" ? 0.35 : 0;
-        if (d.browDownRight !== undefined) inf[d.browDownRight] = expr === "skeptical" ? 0.35 : 0;
-        if (d.browInnerUp !== undefined) inf[d.browInnerUp] = expr === "thinking" ? 0.25 : 0;
+
+        const skeptical = expr === "skeptical";
+        const thinking  = expr === "thinking";
+        const smiling   = expr === "engaged" || expr === "positive";
+
+        // Brows — always driven (not tied to speaking state)
+        if (d.browDownLeft    !== undefined) inf[d.browDownLeft]    = skeptical ? 0.4 : 0;
+        if (d.browDownRight   !== undefined) inf[d.browDownRight]   = skeptical ? 0.4 : 0;
+        if (d.browInnerUp     !== undefined) inf[d.browInnerUp]     = thinking  ? 0.3 : 0;
+        if (d.browOuterUpLeft !== undefined) inf[d.browOuterUpLeft] = smiling   ? 0.2 : 0;
+        if (d.browOuterUpRight!== undefined) inf[d.browOuterUpRight]= smiling   ? 0.2 : 0;
+
+        // Mouth frown for skeptical — always driven
+        if (d.mouthFrownLeft  !== undefined) inf[d.mouthFrownLeft]  = skeptical ? 0.2 : 0;
+        if (d.mouthFrownRight !== undefined) inf[d.mouthFrownRight] = skeptical ? 0.2 : 0;
+
+        // Smile shapes only when not speaking (viseme map owns these during speech)
         if (!speakingNow) {
-          if (d.mouthSmileLeft !== undefined) inf[d.mouthSmileLeft] = expr === "engaged" ? 0.22 : 0;
-          if (d.mouthSmileRight !== undefined) inf[d.mouthSmileRight] = expr === "engaged" ? 0.22 : 0;
+          if (d.mouthSmileLeft   !== undefined) inf[d.mouthSmileLeft]   = smiling ? 0.28 : 0;
+          if (d.mouthSmileRight  !== undefined) inf[d.mouthSmileRight]  = smiling ? 0.28 : 0;
+          if (d.mouthDimpleLeft  !== undefined) inf[d.mouthDimpleLeft]  = smiling ? 0.25 : 0;
+          if (d.mouthDimpleRight !== undefined) inf[d.mouthDimpleRight] = smiling ? 0.25 : 0;
+          if (d.cheekSquintLeft  !== undefined) inf[d.cheekSquintLeft]  = smiling ? 0.3  : 0;
+          if (d.cheekSquintRight !== undefined) inf[d.cheekSquintRight] = smiling ? 0.3  : 0;
         }
         return;
       }

@@ -18,17 +18,17 @@
 }
 
 body {
-  background: var(--bg);
-  color: var(--text);
   font-family: "Inter", system-ui, sans-serif;
-  height: 100dvh;
-  overflow: hidden;
 }
+
 
 .app-layout {
   display: grid;
   grid-template-columns: 1fr 420px;
   height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
 }
 
 /* Avatar panel */

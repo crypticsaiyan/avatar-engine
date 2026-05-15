@@ -4,9 +4,11 @@ import { PersonaSelector } from "./components/PersonaSelector";
 import { useRealtimeSession } from "./hooks/useRealtimeSession";
 import { useVoiceInput } from "./hooks/useVoiceInput";
 import { useBargeIn } from "./hooks/useBargeIn";
+import { LandingPage } from "./components/LandingPage";
 import "./App.css";
 
 export default function App() {
+  const [started, setStarted] = useState(false);
   const [persona, setPersona] = useState(null);
   const [bargeInEnabled, setBargeInEnabled] = useState(false);
   // STT engine — persists across reloads. Default to Whisper when the browser
@@ -68,6 +70,10 @@ export default function App() {
   const avatarUrl = persona?.avatarUrl ?? null;
   const visibleAvatarStatus = listening ? "listening" : avatarStatus;
   const visibleLatency = { ...latency, sttMs: sttLatencyMs };
+
+  if (!started) {
+    return <LandingPage onStart={() => setStarted(true)} />;
+  }
 
   return (
     <div className="app-layout">

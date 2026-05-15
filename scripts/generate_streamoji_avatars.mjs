@@ -2,14 +2,17 @@
 // Streamoji Avatars API integration — auth, asset discovery, save, download.
 // Reads STREAMOJI_CLIENT_ID / STREAMOJI_CLIENT_SECRET from env, then:
 //   1. mints auth token
-//   2. fetches asset catalog for `male` and `female`
-//   3. saves 3 distinct doctor avatar configs
+//   2. fetches asset catalog for each category
+//   3. saves persona-matched doctor avatar configs
 //   4. downloads each final GLB into frontend/public/avatars/
+//
+// Half-body appearance is achieved via camera framing in AvatarScene.jsx
+// (position [0,1.5,2.2], lookAt [0,1.4,0]) — Streamoji exports full-body GLBs.
 //
 // Usage:
 //   STREAMOJI_CLIENT_ID=... STREAMOJI_CLIENT_SECRET=... node scripts/generate_streamoji_avatars.mjs
 
-import { writeFile } from "node:fs/promises";
+import { writeFile, copyFile, mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,6 +25,7 @@ if (!CLIENT_ID || !CLIENT_SECRET) {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = resolve(__dirname, "..", "frontend", "public", "avatars");
+const BACKUP_DIR = resolve(OUT_DIR, "backup");
 
 const AUTH_URL = "https://us-central1-streamoji-265f4.cloudfunctions.net/getAuthToken";
 const SAVE_URL = "https://us-central1-streamoji-265f4.cloudfunctions.net/saveAvatarConfig";
@@ -90,9 +94,10 @@ async function saveAvatar(authToken, avatarConfig) {
   return avatarId;
 }
 
-async function downloadAvatar(authToken, avatarId, destPath) {
+async function downloadAvatar(authToken, avatarId, destPath, halfBody = true) {
   const origin = process.env.STREAMOJI_ORIGIN || "http://localhost:3000";
-  const res = await fetch(`${PROCESS_URL}?avatarId=${avatarId}`, {
+  const qs = `avatarId=${avatarId}${halfBody ? "&halfBody=true" : ""}`;
+  const res = await fetch(`${PROCESS_URL}?${qs}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${authToken}`,
@@ -108,71 +113,137 @@ async function downloadAvatar(authToken, avatarId, destPath) {
   return buf.length;
 }
 
-function pick(arr, idx) {
-  if (!arr.length) return null;
+function pickAt(arr, idx) {
+  if (!arr || !arr.length) return null;
   return arr[idx % arr.length];
 }
 
-function pickByGender(arr, gender, idx) {
+function pickGender(arr, gender, idx) {
   const filtered = arr.filter((a) => !a.gender || a.gender === gender || a.gender === "both");
-  return pick(filtered.length ? filtered : arr, idx);
+  const pool = filtered.length ? filtered : arr;
+  return pool[idx % pool.length];
 }
 
-async function buildPersonaConfigs(authToken) {
-  // Fetch every category we care about so we can mix & match.
-  const types = ["faceShape", "eyeShape", "noseShape", "lipShape", "hair", "top", "bottom", "shoes", "facial-hair", "glasses", "skin", "eye-color", "hair-color"];
-  console.log("Fetching asset catalog…");
+function assetId(asset) {
+  return asset?.id || null;
+}
+
+// Per-persona asset index table.
+// Each doctor uses a distinct spread of indices across every category so
+// the resulting GLBs look visually different from each other.
+//
+// dr_chen     — Asian female cardiologist, precise/sharp look, glasses
+// dr_morrison — older white male GP, practical/tired look, light stubble
+// dr_patel    — South Asian male oncologist, warm professional, glasses
+// dr_williams — white female orthopedic surgeon, athletic/confident, no glasses
+const PERSONA_PICKS = {
+  dr_chen: {
+    gender: "female",
+    faceShape: 2,  eyeShape: 4,  noseShape: 1, lipShape: 3,
+    hair: 6,       top: 4,       bottom: 2,    shoes: 0,
+    skin: 2,       hairColor: 7, eyeColor: 2,
+    glasses: 0,    facialHair: false,
+  },
+  dr_morrison: {
+    gender: "male",
+    faceShape: 8,  eyeShape: 7,  noseShape: 5, lipShape: 6,
+    hair: 12,      top: 10,      bottom: 8,    shoes: 3,
+    skin: 0,       hairColor: 3, eyeColor: 0,
+    glasses: false, facialHair: 2,
+  },
+  dr_patel: {
+    gender: "male",
+    faceShape: 3,  eyeShape: 2,  noseShape: 8, lipShape: 4,
+    hair: 8,       top: 15,      bottom: 10,   shoes: 5,
+    skin: 4,       hairColor: 0, eyeColor: 3,
+    glasses: 1,    facialHair: false,
+  },
+  dr_williams: {
+    gender: "female",
+    faceShape: 6,  eyeShape: 1,  noseShape: 3, lipShape: 1,
+    hair: 3,       top: 20,      bottom: 15,   shoes: 7,
+    skin: 0,       hairColor: 5, eyeColor: 1,
+    glasses: false, facialHair: false,
+  },
+};
+
+async function buildConfig(authToken, personaId) {
+  const picks = PERSONA_PICKS[personaId];
+
+  const types = [
+    "faceShape", "eyeShape", "noseShape", "lipShape",
+    "hair", "top", "bottom", "shoes",
+    "skin", "eye-color", "hair-color", "facial-hair", "glasses",
+  ];
+
   const catalog = {};
   for (const t of types) {
     catalog[t] = await fetchAssetsByType(authToken, t);
-    console.log(`  ${t}: ${catalog[t].length} assets`);
   }
 
-  // Build 5 doctor configs that differ in gender / face / hair / clothing / accessories.
-  const personas = [
-    { id: "dr_chen", gender: "female", idx: 0, glasses: true },
-    { id: "dr_morrison", gender: "male", idx: 1, glasses: false },
-    { id: "dr_patel", gender: "male", idx: 2, glasses: true },
-    { id: "dr_williams", gender: "female", idx: 3, glasses: false },
-    { id: "dr_singh", gender: "male", idx: 4, glasses: false },
-  ];
+  const cfg = { gender: picks.gender };
+  const set = (key, asset) => { const i = assetId(asset); if (i) cfg[key] = i; };
 
-  const configs = personas.map((p) => {
-    const cfg = { gender: p.gender };
-    const setIf = (key, val) => { if (val && val.id) cfg[key] = val.id; };
-    setIf("faceShape", pickByGender(catalog.faceShape, p.gender, p.idx));
-    setIf("eyeShape", pickByGender(catalog.eyeShape, p.gender, p.idx));
-    setIf("noseShape", pickByGender(catalog.noseShape, p.gender, p.idx));
-    setIf("lipShape", pickByGender(catalog.lipShape, p.gender, p.idx));
-    setIf("hair", pickByGender(catalog.hair, p.gender, p.idx));
-    setIf("top", pickByGender(catalog.top, p.gender, p.idx));
-    setIf("bottom", pickByGender(catalog.bottom, p.gender, p.idx));
-    setIf("shoes", pickByGender(catalog.shoes, p.gender, p.idx));
-    if (p.glasses) setIf("glasses", pickByGender(catalog.glasses, p.gender, 0));
-    if (p.gender === "male") setIf("facial-hair", pickByGender(catalog["facial-hair"], p.gender, p.idx));
-    return { id: p.id, config: cfg };
-  });
+  set("faceShape",   pickGender(catalog.faceShape,   picks.gender, picks.faceShape));
+  set("eyeShape",    pickGender(catalog.eyeShape,    picks.gender, picks.eyeShape));
+  set("noseShape",   pickGender(catalog.noseShape,   picks.gender, picks.noseShape));
+  set("lipShape",    pickGender(catalog.lipShape,    picks.gender, picks.lipShape));
+  set("hair",        pickGender(catalog.hair,        picks.gender, picks.hair));
+  set("top",         pickGender(catalog.top,         picks.gender, picks.top));
+  set("bottom",      pickGender(catalog.bottom,      picks.gender, picks.bottom));
+  set("shoes",       pickGender(catalog.shoes,       picks.gender, picks.shoes));
+  set("skin",        pickAt(catalog.skin,            picks.skin));
+  set("hair-color",  pickAt(catalog["hair-color"],   picks.hairColor));
+  set("eye-color",   pickAt(catalog["eye-color"],    picks.eyeColor));
 
-  return configs;
+  if (picks.glasses !== false) {
+    set("glasses", pickGender(catalog.glasses || [], picks.gender, picks.glasses));
+  }
+  if (picks.facialHair !== false && picks.gender === "male") {
+    set("facial-hair", pickGender(catalog["facial-hair"] || [], "male", picks.facialHair));
+  }
+
+  return cfg;
+}
+
+async function backupExisting(personaId) {
+  const src = resolve(OUT_DIR, `${personaId}.glb`);
+  const dst = resolve(BACKUP_DIR, `${personaId}.glb`);
+  try {
+    await copyFile(src, dst);
+    console.log(`  backed up → backup/${personaId}.glb`);
+  } catch {
+    // no existing file
+  }
 }
 
 async function main() {
+  await mkdir(BACKUP_DIR, { recursive: true });
+
   console.log("Minting auth token…");
   const authToken = await getAuthToken();
   console.log("  token len:", authToken.length);
 
-  const personaConfigs = await buildPersonaConfigs(authToken);
+  const personaIds = Object.keys(PERSONA_PICKS);
 
-  for (const p of personaConfigs) {
-    console.log(`\n${p.id}: config =`, JSON.stringify(p.config));
-    const avatarId = await saveAvatar(authToken, p.config);
-    console.log(`  saved avatarId = ${avatarId}`);
-    const dest = resolve(OUT_DIR, `${p.id}.glb`);
-    const bytes = await downloadAvatar(authToken, avatarId, dest);
-    console.log(`  wrote ${dest} (${bytes} bytes)`);
+  for (const personaId of personaIds) {
+    console.log(`\n=== ${personaId} ===`);
+    await backupExisting(personaId);
+
+    console.log("  fetching catalog…");
+    const cfg = await buildConfig(authToken, personaId);
+    console.log("  config:", JSON.stringify(cfg));
+
+    const avatarId = await saveAvatar(authToken, cfg);
+    console.log(`  avatarId = ${avatarId}`);
+
+    const dest = resolve(OUT_DIR, `${personaId}.glb`);
+    const bytes = await downloadAvatar(authToken, avatarId, dest, true);
+    console.log(`  wrote ${dest} (${(bytes / 1024 / 1024).toFixed(1)} MB)`);
   }
 
-  console.log("\nDone. Update personas/*.json avatarUrl to /avatars/<id>.glb if not already.");
+  console.log("\nDone. Avatars saved to frontend/public/avatars/");
+  console.log("Previous GLBs backed up to frontend/public/avatars/backup/");
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
