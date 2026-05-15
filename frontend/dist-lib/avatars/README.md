@@ -1,41 +1,100 @@
 # Avatar GLB Files
 
-Drop persona GLB files here:
+Active persona GLBs live here. Generated via Streamoji API. Originals backed up in `backup/`.
 
-- `dr_chen.glb` — Asian female, ~45, glasses, lab coat, serious
-- `dr_morrison.glb` — white male, ~55, casual professional, tired-busy
-- `dr_patel.glb` — Indian male, ~40, warm, white coat
+Regenerate with:
+```bash
+STREAMOJI_CLIENT_ID=... STREAMOJI_CLIENT_SECRET=... node scripts/generate_streamoji_avatars.mjs
+```
 
-## How to source (Avaturn)
+## Current GLBs
 
-Ready Player Me is offline as of 2026-05. Use [Avaturn](https://avaturn.me) instead — same GLB + Oculus viseme contract.
+### dr_chen.glb — Dr. Lisa Chen (Cardiologist)
+- Gender: Female
+- Ethnicity: East Asian
+- Glasses: Yes
+- Clothing: Formal occasion-wear jacket (runtime color: crimson `#8b1a1a`), navy trousers, orange blouse
+- Voice: Cartesia — Gemma (confident British female)
+- Expression preset: Skeptical
 
-1. Sign up at https://avaturn.me (free tier).
-2. Create avatar matching the persona. Pick "Realistic" body style.
-3. In export settings, enable **ARKit Blendshapes** and **Oculus Visemes** (both are required for lip sync to work).
-4. Export as GLB. Download.
-5. Rename to `dr_<id>.glb` and drop in this directory.
-6. Refresh the dev server. Vite serves `frontend/public/` at the site root, so `/avatars/dr_chen.glb` resolves automatically.
+### dr_morrison.glb — Dr. James Morrison (General Practitioner)
+- Gender: Male
+- Ethnicity: White/Caucasian, older
+- Glasses: No
+- Facial hair: Yes (light stubble)
+- Clothing: Formal occasion-wear jacket (runtime color: deep navy `#2e4a6b`), espresso trousers, ivory shirt
+- Voice: Cartesia — Rupert (warm mature male)
+- Expression preset: Busy/tired
 
-## What happens if a file is missing
+### dr_patel.glb — Dr. Raj Patel (Oncologist)
+- Gender: Male
+- Ethnicity: South Asian
+- Glasses: Yes
+- Clothing: Formal occasion-wear jacket (runtime color: forest green `#1e4d2e`), dark trousers, gold-cream shirt
+- Voice: Cartesia — Rohan (Hindi male)
+- Expression preset: Engaged
 
-`AvatarScene.jsx` wraps `<AvatarModel />` in an error boundary + Suspense fallback. If a GLB 404s, the renderer drops to the procedural Three.js avatar for that persona. Demo never breaks.
+### dr_williams.glb — Dr. Sarah Williams (Orthopedic Surgeon)
+- Gender: Female
+- Ethnicity: White/Caucasian
+- Glasses: No
+- Clothing: Hoodie-style top (runtime color: purple `#6b2080`), plum trousers, lavender undershirt
+- Voice: Cartesia — Brooke (confident adult female)
+- Expression preset: Positive/confident
 
-Before recording or submitting, run the backend and check:
+## Runtime color overrides
 
+GLB meshes named `Streamoji_Outfit_Top`, `Streamoji_Outfit_Bottom`, `Streamoji_Outfit_Footwear`,
+and `Streamoji_Hands` have their `MeshStandardMaterial` replaced at load time using
+`AVATAR_STYLES` in `frontend/src/components/AvatarScene.jsx`. Mesh shapes are baked into
+the GLB; only colors can be changed without regenerating.
+
+## GLB Download (Google Drive)
+
+The generated GLBs are also available on Google Drive for easy setup without re-running the Streamoji script:
+
+[Google Drive - Avatar GLBs](https://drive.google.com/drive/u/0/folders/1J7OizxlbH1bwUHmAoGDT691xZH1dWWnU)
+
+Download all four `.glb` files and place them in this directory (`frontend/public/avatars/`).
+
+## How to regenerate
+
+Streamoji credits are consumed per save+download. With current credentials:
+
+1. Edit `PERSONA_PICKS` in `scripts/generate_streamoji_avatars.mjs` — adjust `top`/`bottom`/`faceShape`/`skin` indices.
+2. Run: `STREAMOJI_CLIENT_ID=... STREAMOJI_CLIENT_SECRET=... node scripts/generate_streamoji_avatars.mjs`
+3. Previous GLBs auto-backed-up to `backup/` before overwrite.
+
+To restore a backup:
+```bash
+cp backup/dr_chen.glb dr_chen.glb
+```
+
+## Fallback behavior
+
+`AvatarScene.jsx` wraps `<AvatarModel />` in an error boundary + Suspense fallback. If a GLB 404s,
+the renderer drops to the procedural Three.js avatar for that persona. Demo never breaks.
+
+Check readiness before submitting:
 ```bash
 curl http://localhost:8000/v1/avatars/manifest
 ```
 
-Every judged persona should report `status: "ready"`. A `missing` status means
-the app will still run, but the demo is relying on the procedural fallback.
+Every persona should report `status: "ready"`. A `missing` status means the demo runs on
+the procedural fallback for that persona.
 
-## Morph target requirements
+## Required morph targets
 
-The viseme-driven mouth animation reads these morph targets if present:
+Viseme-driven mouth animation reads these if present (Oculus viseme set):
 
 `viseme_aa, viseme_E, viseme_I, viseme_O, viseme_U, viseme_PP, viseme_FF, viseme_TH, viseme_DD, viseme_kk, viseme_CH, viseme_SS, viseme_nn, viseme_RR, viseme_sil`
 
-Plus optional ARKit shapes for expression: `eyeBlink_L`, `eyeBlink_R`, `browDown_L`, `browDown_R`, `mouthSmile_L`, `mouthSmile_R`.
+Optional ARKit expression shapes: `eyeBlink_L`, `eyeBlink_R`, `browDown_L`, `browDown_R`, `mouthSmile_L`, `mouthSmile_R`, `jawOpen`, `mouthFunnel`, `mouthPucker`.
 
-Avaturn's "Oculus Visemes" export includes all 15 mouth shapes.
+Streamoji GLBs export the full ARKit 52 blendshape set which includes all of the above.
+
+## Camera framing
+
+Frontend camera (`fov: 28`, `position [0, 1.5, 2.2]`, `lookAt [0, 1.4, 0]`) crops to
+bust/portrait. GLBs are full-body — no special export modification needed.
+A `Plane` clipping plane at `y = 0.35` additionally hides the lower body for a clean half-body frame.
