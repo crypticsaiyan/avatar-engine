@@ -10,7 +10,7 @@ const VISEMES = [
   "viseme_RR", "viseme_sil",
 ];
 
-const AVATAR_STYLES = {
+export const AVATAR_STYLES = {
   dr_chen: {
     // East Asian female — light warm skin, black hair
     skin: "#f0c8a0",
@@ -33,7 +33,7 @@ const AVATAR_STYLES = {
     shoes: "#1a0a00",
     glasses: false,
     hairScale: [0.92, 0.42, 0.82],
-    expression: "busy",
+    expression: "thinking", // clause 1.3 / 2.3 — must be a recognised expression
   },
   dr_patel: {
     // South Asian male — warm brown skin, dark hair
@@ -96,16 +96,28 @@ function useRenderableAvatarUrl(avatarUrl) {
   return renderableUrl;
 }
 
-function pickStyle(persona) {
-  return AVATAR_STYLES[persona?.id] || AVATAR_STYLES.default;
+export const RECOGNISED_EXPRESSIONS = new Set(["skeptical", "thinking", "engaged", "positive", "neutral"]);
+const EXPRESSION_ALIASES = { busy: "thinking" };
+const FALLBACK_EXPRESSION = "engaged";
+
+export function normaliseExpression(value) {
+  if (RECOGNISED_EXPRESSIONS.has(value)) return value;
+  if (value && EXPRESSION_ALIASES[value]) return EXPRESSION_ALIASES[value];
+  return FALLBACK_EXPRESSION;
 }
 
-function expressionFor(status, persona) {
+function pickStyle(persona) {
+  const id = persona?.id;
+  return (id && Object.hasOwn(AVATAR_STYLES, id)) ? AVATAR_STYLES[id] : AVATAR_STYLES.default;
+}
+
+export function expressionFor(status, persona) {
+  // status overrides take precedence (clauses 3.4, 3.5)
   if (status === "listening") return "engaged";
-  if (status === "thinking") return "thinking";
-  if (status === "positive") return "positive";
-  if (status === "speaking") return pickStyle(persona).expression;
-  return "neutral";
+  if (status === "thinking")  return "thinking";
+  // idle AND speaking both resolve to the persona's resting expression
+  // (clauses 2.1, 2.2, 2.5)
+  return normaliseExpression(pickStyle(persona).expression);
 }
 
 // Both lookup helpers accept an array ref:
@@ -195,7 +207,7 @@ function rememberRest(node) {
 
 // ARKit 52 blendshape names (Streamoji, Apple ARKit, most mocap exporters).
 // Maps a phoneme viseme to a weighted combination of ARKit blendshapes.
-const ARKIT_VISEME_MAP = {
+export const ARKIT_VISEME_MAP = {
   sil: {},
   aa:  { jawOpen: 0.85, cheekPuff: 0.08 },
   E:   { jawOpen: 0.35, mouthSmileLeft: 0.4, mouthSmileRight: 0.4,
@@ -220,9 +232,42 @@ const ARKIT_VISEME_MAP = {
 };
 
 // Union of all ARKit blendshapes that ever appear in the viseme map (used to relax inactive shapes).
-const ARKIT_VISEME_SHAPES = Array.from(
+export const ARKIT_VISEME_SHAPES = Array.from(
   new Set(Object.values(ARKIT_VISEME_MAP).flatMap((m) => Object.keys(m))),
 );
+
+const RENDERER_DRIVEN_EXPRESSION_SHAPES = [
+  "jawOpen", "mouthClose",
+  "mouthSmileLeft", "mouthSmileRight",
+  "mouthFrownLeft", "mouthFrownRight",
+  "mouthDimpleLeft", "mouthDimpleRight",
+  "cheekSquintLeft", "cheekSquintRight",
+  "browDownLeft", "browDownRight",
+  "browInnerUp", "browOuterUpLeft", "browOuterUpRight",
+  "eyeBlinkLeft", "eyeBlinkRight",
+];
+
+const _rigCoverageWarnedUrls = new Set();
+
+function auditRigCoverage(scene, url) {
+  if (_rigCoverageWarnedUrls.has(url)) return;
+  const present = new Set();
+  scene.traverse((node) => {
+    if (!node.isMesh || !node.morphTargetDictionary) return;
+    for (const k of Object.keys(node.morphTargetDictionary)) present.add(k);
+  });
+  // Only warn for ARKit-capable rigs; legacy RPM rigs are expected to be missing these.
+  const isARKit = present.has("jawOpen") || present.has("mouthClose") || present.has("eyeBlinkLeft");
+  if (!isARKit) return;
+  const missing = RENDERER_DRIVEN_EXPRESSION_SHAPES.filter((s) => !present.has(s));
+  _rigCoverageWarnedUrls.add(url);
+  if (missing.length) {
+    console.warn(
+      `[AvatarScene] ${url} is missing expression blendshapes: ${missing.join(", ")}. ` +
+      `The renderer will skip writes to these shapes; persona expressions may appear partial or flat.`,
+    );
+  }
+}
 
 function driveBoneFace(node, openness, blinkVal, expr, t) {
   // Face-bone fallback for rigs without morph targets (legacy RPM bones).
@@ -364,6 +409,7 @@ function AvatarModel({ url, amplitude, status, persona, visemeScheduleRef }) {
         if (mat) mat.clippingPlanes = [HALF_BODY_PLANE];
       }
     });
+    auditRigCoverage(scene, url);
     return () => {
       coatMat.dispose();
       pantsMat.dispose();
@@ -380,7 +426,7 @@ function AvatarModel({ url, amplitude, status, persona, visemeScheduleRef }) {
         for (const mat of mats) { if (mat) mat.clippingPlanes = []; }
       });
     };
-  }, [scene, gl, persona]);
+  }, [scene, gl, persona, url]);
 
   useFrame(({ clock }, dt) => {
     const t = clock.getElapsedTime();
@@ -419,49 +465,61 @@ function AvatarModel({ url, amplitude, status, persona, visemeScheduleRef }) {
       // makes the avatar mouth-flap during the thinking phase before TTS arrives.
       const isARKit = d.jawOpen !== undefined || d.mouthClose !== undefined || d.eyeBlinkLeft !== undefined;
       if (isARKit) {
-        const speakingNow = status === "speaking";
         // Only drive mouth when there is actual audio (schedule frame OR live amplitude).
-        const hasSignal = speakingNow && (arkitTargets || amplitude > 0.02);
-        for (const shape of ARKIT_VISEME_SHAPES) {
-          const idx = d[shape];
-          if (idx === undefined) continue;
-          let target = 0;
-          if (hasSignal) {
-            if (arkitTargets && arkitTargets[shape] !== undefined) {
-              target = arkitTargets[shape];
-            } else if (shape === "jawOpen") {
-              target = amplitude * 0.7;
-            }
-          }
-          inf[idx] = inf[idx] + (target - inf[idx]) * lerpAlpha;
-        }
-        if (d.eyeBlinkLeft  !== undefined) inf[d.eyeBlinkLeft]  = blinkVal;
-        if (d.eyeBlinkRight !== undefined) inf[d.eyeBlinkRight] = blinkVal;
+        const hasSignal = status === "speaking" && (arkitTargets || amplitude > 0.02);
 
         const skeptical = expr === "skeptical";
         const thinking  = expr === "thinking";
         const smiling   = expr === "engaged" || expr === "positive";
 
-        // Brows — always driven (not tied to speaking state)
-        if (d.browDownLeft    !== undefined) inf[d.browDownLeft]    = skeptical ? 0.4 : 0;
-        if (d.browDownRight   !== undefined) inf[d.browDownRight]   = skeptical ? 0.4 : 0;
-        if (d.browInnerUp     !== undefined) inf[d.browInnerUp]     = thinking  ? 0.3 : 0;
-        if (d.browOuterUpLeft !== undefined) inf[d.browOuterUpLeft] = smiling   ? 0.2 : 0;
-        if (d.browOuterUpRight!== undefined) inf[d.browOuterUpRight]= smiling   ? 0.2 : 0;
+        // Persona expression targets — applied every frame, every status (clauses 2.1, 2.2, 2.5)
+        const personaTargets = {
+          browDownLeft:     skeptical ? 0.45 : 0,
+          browDownRight:    skeptical ? 0.45 : 0,
+          browInnerUp:      thinking  ? 0.30 : 0,
+          browOuterUpLeft:  smiling   ? 0.25 : 0,
+          browOuterUpRight: smiling   ? 0.25 : 0,
+          mouthFrownLeft:   skeptical ? 0.35 : 0,   // raised from 0.20 (clause 2.5)
+          mouthFrownRight:  skeptical ? 0.35 : 0,   // raised from 0.20 (clause 2.5)
+          mouthSmileLeft:   smiling   ? 0.28 : 0,
+          mouthSmileRight:  smiling   ? 0.28 : 0,
+          mouthDimpleLeft:  smiling   ? 0.25 : 0,
+          mouthDimpleRight: smiling   ? 0.25 : 0,
+          cheekSquintLeft:  smiling   ? 0.30 : 0,
+          cheekSquintRight: smiling   ? 0.30 : 0,
+        };
 
-        // Mouth frown for skeptical — always driven
-        if (d.mouthFrownLeft  !== undefined) inf[d.mouthFrownLeft]  = skeptical ? 0.2 : 0;
-        if (d.mouthFrownRight !== undefined) inf[d.mouthFrownRight] = skeptical ? 0.2 : 0;
-
-        // Smile shapes only when not speaking (viseme map owns these during speech)
-        if (!speakingNow) {
-          if (d.mouthSmileLeft   !== undefined) inf[d.mouthSmileLeft]   = smiling ? 0.28 : 0;
-          if (d.mouthSmileRight  !== undefined) inf[d.mouthSmileRight]  = smiling ? 0.28 : 0;
-          if (d.mouthDimpleLeft  !== undefined) inf[d.mouthDimpleLeft]  = smiling ? 0.25 : 0;
-          if (d.mouthDimpleRight !== undefined) inf[d.mouthDimpleRight] = smiling ? 0.25 : 0;
-          if (d.cheekSquintLeft  !== undefined) inf[d.cheekSquintLeft]  = smiling ? 0.3  : 0;
-          if (d.cheekSquintRight !== undefined) inf[d.cheekSquintRight] = smiling ? 0.3  : 0;
+        // Drive viseme-mapped shapes first (preserves clauses 3.1 / 3.2 exactly).
+        for (const shape of ARKIT_VISEME_SHAPES) {
+          const idx = d[shape];
+          if (idx === undefined) continue;
+          let visemeTarget = 0;
+          if (hasSignal) {
+            if (arkitTargets && arkitTargets[shape] !== undefined) {
+              visemeTarget = arkitTargets[shape];
+            } else if (shape === "jawOpen") {
+              visemeTarget = amplitude * 0.7;
+            }
+          }
+          // For shapes that ALSO carry a persona expression, blend with Math.max.
+          // Result: viseme wins when its target is high, persona wins when viseme
+          // is silent or near-zero (clause 2.2).
+          const target = personaTargets[shape] !== undefined
+            ? Math.max(visemeTarget, personaTargets[shape])
+            : visemeTarget;
+          inf[idx] = inf[idx] + (target - inf[idx]) * lerpAlpha;
         }
+
+        // Drive expression-only shapes (not in ARKIT_VISEME_SHAPES) every frame.
+        for (const [shape, target] of Object.entries(personaTargets)) {
+          if (ARKIT_VISEME_SHAPES.includes(shape)) continue; // already handled above
+          const idx = d[shape];
+          if (idx === undefined) continue;
+          inf[idx] = inf[idx] + (target - inf[idx]) * lerpAlpha;
+        }
+
+        if (d.eyeBlinkLeft  !== undefined) inf[d.eyeBlinkLeft]  = blinkVal;
+        if (d.eyeBlinkRight !== undefined) inf[d.eyeBlinkRight] = blinkVal;
         return;
       }
 
