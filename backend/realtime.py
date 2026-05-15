@@ -387,10 +387,14 @@ def create_session(req: CreateSessionRequest):
     if not persona:
         raise HTTPException(status_code=400, detail="A persona or persona_id is required")
 
+    voice_cfg = req.voice.model_dump(exclude_none=True)
+    if not voice_cfg.get("voice") and persona.get("voiceId"):
+        voice_cfg["voice"] = persona["voiceId"]
+
     session = session_repo.create(
         persona=persona,
         provider=req.provider.model_dump(),
-        voice=req.voice.model_dump(exclude_none=True),
+        voice=voice_cfg,
         options=req.options.model_dump(),
     )
     return _session_payload(session)

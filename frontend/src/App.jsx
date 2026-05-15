@@ -150,11 +150,11 @@ export default function App() {
         <div className="controls">
           <button
             className={`mic-btn ${listening ? "mic-btn--active" : ""}`}
-            onMouseDown={() => { primeAudio?.(); startListening(); }}
+            onMouseDown={() => { primeAudio?.(); abortPlayback(); startListening(); }}
             onMouseUp={stopListening}
-            onTouchStart={() => { primeAudio?.(); startListening(); }}
+            onTouchStart={() => { primeAudio?.(); abortPlayback(); startListening(); }}
             onTouchEnd={stopListening}
-            disabled={!persona || loading || !connected}
+            disabled={!persona || !connected}
           >
             {listening ? "🎙 Listening…" : "Hold to Speak"}
           </button>

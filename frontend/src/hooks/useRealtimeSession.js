@@ -202,6 +202,9 @@ export function useRealtimeSession({
       setConnected(false);
       setSessionInfo(null);
       setLatency(emptyLatency());
+      setLoading(false);
+      setStreamingReply("");
+      setStatus("idle");
       const res = await fetch(`${backendUrl(apiBase)}/v1/sessions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

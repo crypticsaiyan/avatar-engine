@@ -5,16 +5,16 @@
 }
 
 :root {
-  --bg: #0f1117;
-  --surface: #1a1d27;
-  --border: #2a2d3d;
-  --accent: #5c6ef8;
-  --accent-active: #3d4fd6;
-  --text: #e8eaf0;
-  --text-muted: #6b7280;
-  --user-bubble: #1e2a45;
-  --avatar-bubble: #1e2d1e;
-  --error: #f87171;
+  --bg: #ffffff;
+  --surface: #f4f4f4;
+  --border: #e0e0e0;
+  --accent: #ff6b35;
+  --accent-active: #e65a2a;
+  --text: #1a1a1a;
+  --text-muted: #666666;
+  --user-bubble: #e8e8e8;
+  --avatar-bubble: #fff0e8;
+  --error: #ef4444;
 }
 
 body {
@@ -56,9 +56,9 @@ body {
   align-items: center;
   height: 28px;
   padding: 0 10px;
-  border: 1px solid rgba(232, 234, 240, 0.2);
+  border: 1px solid rgba(0, 0, 0, 0.1);
   border-radius: 999px;
-  background: rgba(15, 17, 23, 0.72);
+  background: rgba(255, 255, 255, 0.85);
   color: var(--text);
   font-size: 0.72rem;
   font-weight: 700;
@@ -68,18 +68,18 @@ body {
 }
 
 .status-pill--listening {
-  border-color: rgba(99, 179, 237, 0.8);
-  color: #93c5fd;
+  border-color: rgba(99, 179, 237, 0.4);
+  color: #2563eb;
 }
 
 .status-pill--thinking {
-  border-color: rgba(250, 204, 21, 0.8);
-  color: #fde68a;
+  border-color: rgba(250, 204, 21, 0.5);
+  color: #b45309;
 }
 
 .status-pill--speaking {
-  border-color: rgba(74, 222, 128, 0.8);
-  color: #86efac;
+  border-color: rgba(74, 222, 128, 0.5);
+  color: #16a34a;
 }
 
 .latency-grid {
@@ -88,9 +88,9 @@ body {
   gap: 2px 10px;
   align-items: baseline;
   padding: 10px 12px;
-  border: 1px solid rgba(232, 234, 240, 0.12);
+  border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: 8px;
-  background: rgba(15, 17, 23, 0.72);
+  background: rgba(255, 255, 255, 0.85);
   backdrop-filter: blur(10px);
 }
 
@@ -140,8 +140,8 @@ body {
 }
 
 .connection-dot--on {
-  border-color: rgba(74, 222, 128, 0.5);
-  color: #86efac;
+  border-color: rgba(74, 222, 128, 0.8);
+  color: #16a34a;
 }
 
 /* Persona selector */
@@ -242,8 +242,8 @@ body {
   font-size: 0.75rem;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(120, 160, 200, 0.12);
-  color: var(--muted, #9aa0b0);
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--text-muted);
   border: 1px solid var(--border);
   white-space: nowrap;
 }
