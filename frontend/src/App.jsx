@@ -12,14 +12,14 @@ export default function App() {
   // STT engine — persists across reloads. Default to Whisper when the browser
   // lacks Web Speech (most iOS Safari); otherwise honor saved choice.
   const [sttEngine, setSttEngine] = useState(() => {
-    const saved = typeof localStorage !== "undefined" ? localStorage.getItem("proxa.stt") : null;
+    const saved = typeof localStorage !== "undefined" ? localStorage.getItem("avatarEngine.stt") : null;
     if (saved === "whisper" || saved === "webspeech") return saved;
     const hasWebSpeech = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
     return hasWebSpeech ? "webspeech" : "whisper";
   });
   const handleSttEngineChange = useCallback((value) => {
     setSttEngine(value);
-    try { localStorage.setItem("proxa.stt", value); } catch {}
+    try { localStorage.setItem("avatarEngine.stt", value); } catch {}
   }, []);
 
   const session = useRealtimeSession({ persona });
@@ -62,7 +62,15 @@ export default function App() {
     sttLatencyMs,
     startListening,
     stopListening,
+    resetSttLatency,
   } = useVoiceInput({ onFinalTranscript: handleFinalTranscript, engine: sttEngine });
+
+  // STT latency lives in useVoiceInput, separate from the per-turn latency
+  // object in useConversation. Without this, switching persona resets every
+  // other stat to "--" but leaves the stale STT number behind.
+  useEffect(() => {
+    resetSttLatency?.();
+  }, [persona, resetSttLatency]);
 
   const avatarUrl = persona?.avatarUrl ?? null;
   const visibleAvatarStatus = listening ? "listening" : avatarStatus;
@@ -88,7 +96,7 @@ export default function App() {
             {visibleAvatarStatus}
           </span>
           {/* Each cell is annotated with what it actually measures so the
-              labels can't be misread. The headline number for the hackathon
+              labels can't be misread. The headline number for the
               <300ms target is "Total" — it's the only end-to-end value. */}
           <div className="latency-grid" aria-label="Latency measurements">
             <span title="Mic-release → final transcript arrived (excludes user speaking time)">STT</span>
@@ -97,7 +105,7 @@ export default function App() {
             <strong>{visibleLatency.llmFirstTokenMs ? `${visibleLatency.llmFirstTokenMs}ms` : "--"}</strong>
             <span title="Cartesia TTS provider time on the first chunk (call → audio bytes returned)">TTS</span>
             <strong>{visibleLatency.ttsMs ? `${visibleLatency.ttsMs}ms` : "--"}</strong>
-            <span title="text.send → first audio audible in the browser. Hackathon <300ms target.">Total</span>
+            <span title="text.send → first audio audible in the browser. <300ms target.">Total</span>
             <strong>{visibleLatency.audioMs ? `${visibleLatency.audioMs}ms` : "--"}</strong>
           </div>
         </div>
@@ -106,7 +114,7 @@ export default function App() {
       {/* Right: conversation + controls */}
       <div className="conversation-panel">
         <header className="panel-header">
-          <h1>Proxa Avatar Engine</h1>
+          <h1>Avatar Engine</h1>
           <PersonaSelector value={persona} onChange={setPersona} />
           <span className={`connection-dot ${connected ? "connection-dot--on" : ""}`}>
             {connected ? "Realtime connected" : "Starting realtime session"}

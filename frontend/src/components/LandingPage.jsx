@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { AvatarScene } from "./AvatarScene";
 import "./LandingPage.css";
 
-const GITHUB_URL = "https://github.com/HackIndiaXYZ/conversation-ai-hackathon-2026-rtconvai";
+const GITHUB_URL = "https://github.com/crypticsaiyan/avatar-engine";
 
 export function LandingPage({ onStart }) {
   return (
@@ -15,7 +15,7 @@ export function LandingPage({ onStart }) {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6 }}
       >
-        <div className="nav-logo">Proxa Avatar Engine</div>
+        <div className="nav-logo">Avatar Engine</div>
         <div className="nav-links">
           <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
           <a href={`${GITHUB_URL}/blob/main/ARCHITECTURE.md`} target="_blank" rel="noopener noreferrer">Architecture</a>
@@ -39,7 +39,7 @@ export function LandingPage({ onStart }) {
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.5, delay: 0.1 }}
         >
-          Conversation AI Hackathon 2026 <span>✧</span> Team RTconvAI
+          Real-Time Conversational Avatars <span>✧</span> MIT Licensed
         </motion.div>
         <motion.h1 
           className="hero-title"
@@ -263,7 +263,7 @@ export function LandingPage({ onStart }) {
           transition={{ duration: 0.8 }}
         >
           <div className="latency-text">
-            <h2><span className="bold-text">Drop-in React SDK.</span><br/><span className="latency-muted">&lt;ProxaAvatar /&gt; component + useProxaSession() hook. ESM + CJS bundles.</span></h2>
+            <h2><span className="bold-text">Drop-in React SDK.</span><br/><span className="latency-muted">&lt;AvatarEngine /&gt; component + useAvatarSession() hook. ESM + CJS bundles.</span></h2>
           </div>
         </motion.div>
       </section>
@@ -272,7 +272,7 @@ export function LandingPage({ onStart }) {
       <footer className="landing-footer">
         <div className="footer-content">
           <div className="footer-brand">
-            <h3>Proxa Avatar Engine</h3>
+            <h3>Avatar Engine</h3>
             <p>Real-time conversational AI avatars. MIT licensed. Built by Team RTconvAI.</p>
           </div>
           <div className="footer-links">
@@ -293,7 +293,7 @@ export function LandingPage({ onStart }) {
           </div>
         </div>
         <div className="footer-bottom">
-          <p>&copy; {new Date().getFullYear()} Team RTconvAI. MIT License. Conversation AI Hackathon 2026.</p>
+          <p>&copy; {new Date().getFullYear()} Team RTconvAI. MIT License.</p>
         </div>
       </footer>
     </div>

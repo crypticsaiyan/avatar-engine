@@ -7,15 +7,15 @@ import { useBargeIn } from "../hooks/useBargeIn";
 /**
  * Headless session hook for integrators who want to build their own UI.
  *
- * Returns the same state machine the bundled <ProxaAvatar /> uses:
+ * Returns the same state machine the bundled <AvatarEngine /> uses:
  * conversation history, streaming reply, latency stats, mic controls,
  * barge-in abort handle, and the viseme schedule ref the renderer reads.
  *
- *   const session = useProxaSession({ persona, apiBase: '/api', enableBargeIn: true });
+ *   const session = useAvatarSession({ persona, apiBase: '/api', enableBargeIn: true });
  *   session.sendMessage('Hello doctor');
  *   session.startListening();
  */
-export function useProxaSession({
+export function useAvatarSession({
   persona,
   personaId,
   apiBase,
@@ -92,8 +92,8 @@ export function useProxaSession({
 /**
  * Drop-in 3D avatar component for React apps.
  *
- *   import { ProxaAvatar } from "@proxa/avatar";
- *   <ProxaAvatar persona={drChen} apiBase="https://my-api.example.com" />
+ *   import { AvatarEngine } from "avatar-engine";
+ *   <AvatarEngine persona={drChen} apiBase="https://my-api.example.com" />
  *
  * Props:
  *  - persona/personaId: HCP persona config or server persona id
@@ -105,7 +105,7 @@ export function useProxaSession({
  *  - avatarQuality/debugHud: renderer and diagnostics options
  *  - className / style: passthrough to the wrapping div
  */
-export function ProxaAvatar({
+export function AvatarEngine({
   persona,
   personaId,
   apiBase,
@@ -124,7 +124,7 @@ export function ProxaAvatar({
   className,
   style,
 }) {
-  const session = useProxaSession({
+  const session = useAvatarSession({
     persona,
     personaId,
     apiBase,
@@ -139,7 +139,7 @@ export function ProxaAvatar({
   });
   // Prime the WebAudio graph as soon as the component mounts. iOS Safari
   // requires a user gesture to start an AudioContext, so the host page must
-  // mount <ProxaAvatar /> in response to one (e.g. inside an onClick handler).
+  // mount <AvatarEngine /> in response to one (e.g. inside an onClick handler).
   // Doing this here hides the AudioContext setup behind the mount instead of
   // the first mic press, eliminating ~30-80ms of first-turn audio latency.
   useEffect(() => {

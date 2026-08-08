@@ -17,7 +17,7 @@ The full system architecture diagram is in the repo:
 - **Three.js Avatar (React Three Fiber)** - ARKit 52 blendshapes, Oculus viseme fallback, procedural body motion
 - **Viseme Scheduler** - audio-clock-synced phoneme rendering
 - **Gapless WebAudio Queue** - `AudioBufferSource` scheduling on `AudioContext` clock
-- **`<ProxaAvatar />` SDK** - ESM + CJS library with `useProxaSession()` hook
+- **`<AvatarEngine />` SDK** - ESM + CJS library with `useAvatarSession()` hook
 - **Persona Selector** - 4 HCP personas with distinct voices
 - **Mobile Support** - iOS Safari via Groq Whisper STT fallback
 - **Latency HUD** - STT / LLM / TTS / Total metrics

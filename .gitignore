@@ -46,3 +46,7 @@ Thumbs.db
 *.jpeg
 *.png
 !assets/*.png
+
+# lib build copies public/ into dist-lib; keep bulky demo assets out of git
+frontend/dist-lib/landingdemo.mp4
+frontend/dist-lib/favicon.ico

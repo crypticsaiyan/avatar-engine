@@ -7,7 +7,7 @@
 ```text
 ┌──────────────── Browser ─────────────────┐        ┌────── FastAPI backend ──────┐        ┌── Vendors ──┐
 │                                          │        │                              │        │             │
-│  <ProxaAvatar persona /> SDK             │        │  /v1/sessions   (create)     │        │  Groq       │
+│  <AvatarEngine persona /> SDK             │        │  /v1/sessions   (create)     │        │  Groq       │
 │   ├─ Web Speech API (Chrome/Android)     │        │  WS /sessions/{id}/stream    │        │   ├─ Llama  │
 │   └─ MediaRecorder ─► /transcribe        │═══════►│   ├─ transcript.final         │═══════►│   └─ Whisper│
 │      (iOS Safari, Firefox)               │        │   ├─ llm.delta (stream)       │        │             │
@@ -42,7 +42,7 @@ Subsequent sentences play with zero perceived gap because backend generates them
 
 | Service | Purpose | Notes |
 | --- | --- | --- |
-| `frontend` | Vite-built React app + embeddable `@proxa/avatar` library (`npm run build:lib` → `dist-lib/`) | Three.js scene with ARKit 52 morph driver, procedural body motion, barge-in VAD |
+| `frontend` | Vite-built React app + embeddable `avatar-engine` library (`npm run build:lib` → `dist-lib/`) | Three.js scene with ARKit 52 morph driver, procedural body motion, barge-in VAD |
 | `backend` | FastAPI realtime session orchestrator | WebSocket multiplexer; calls Groq for LLM/STT, Cartesia for TTS, optional Kokoro fallback |
 | `kokoro` (optional) | Local TTS fallback | Self-hosted, only used if `CARTESIA_API_KEY` missing or vendor request fails |
 
@@ -81,9 +81,9 @@ Subsequent sentences play with zero perceived gap because backend generates them
 ## Integration Surface (SDK contract)
 
 ```ts
-import { ProxaAvatar, useProxaSession } from "@proxa/avatar";
+import { AvatarEngine, useAvatarSession } from "avatar-engine";
 
-<ProxaAvatar
+<AvatarEngine
   persona={drChen}             // PersonaConfig
   apiBase="https://api.example"
   enableBargeIn
@@ -95,7 +95,7 @@ import { ProxaAvatar, useProxaSession } from "@proxa/avatar";
 Or headless:
 
 ```ts
-const session = useProxaSession({ persona, apiBase });
+const session = useAvatarSession({ persona, apiBase });
 session.startListening();
 session.sendMessage("Hello doctor");
 // session.{ history, streamingReply, latency, avatarStatus, amplitude, … }

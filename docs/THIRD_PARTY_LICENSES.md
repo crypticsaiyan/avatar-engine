@@ -1,10 +1,10 @@
 # Third-Party APIs, Models, and Libraries
 
-This document satisfies the hackathon submission requirement for **documentation of any third-party APIs or models used, including licensing terms**. Every external dependency is listed with its role, license, and commercial-use status.
+This document records **every third-party API and model used, including licensing terms**. Every external dependency is listed with its role, license, and commercial-use status.
 
 ## Summary
 
-Proxa Avatar Engine ships under the **MIT License** (see [`LICENSE`](../LICENSE)). All runtime libraries it bundles are MIT/Apache/BSD compatible. External APIs (Cartesia, Groq, Anthropic, Streamoji, OpenAI) are commercial services - Proxa Labs uses them under their own customer agreements; **no vendor API keys ship with this repository**.
+Avatar Engine ships under the **MIT License** (see [`LICENSE`](../LICENSE)). All runtime libraries it bundles are MIT/Apache/BSD compatible. External APIs (Cartesia, Groq, Anthropic, Streamoji, OpenAI) are commercial services - integrators use them under their own customer agreements; **no vendor API keys ship with this repository**.
 
 ---
 
@@ -52,15 +52,15 @@ Proxa Avatar Engine ships under the **MIT License** (see [`LICENSE`](../LICENSE)
 
 The four GLB files under `frontend/public/avatars/` (`dr_chen.glb`, `dr_morrison.glb`, `dr_patel.glb`, `dr_williams.glb`) and `facial_rig_test.glb` were generated through the Streamoji developer console (script: `scripts/generate_streamoji_avatars.mjs`). Regeneration requires Streamoji client credentials. The repository ships pre-baked GLBs; no runtime Streamoji call is made.
 
-If Proxa Labs prefers to swap avatar providers, any GLB exporting either the Oculus viseme morph set (`viseme_aa`, `viseme_E`, …, `viseme_sil`) or the Apple ARKit 52 blendshape set works as a drop-in. See [`frontend/public/avatars/README.md`](../frontend/public/avatars/README.md) for the export checklist.
+If you prefer to swap avatar providers, any GLB exporting either the Oculus viseme morph set (`viseme_aa`, `viseme_E`, …, `viseme_sil`) or the Apple ARKit 52 blendshape set works as a drop-in. See [`frontend/public/avatars/README.md`](../frontend/public/avatars/README.md) for the export checklist.
 
 ## 6. Image and Logo Assets
 
-The `.png` files in the repository root and `frontend/public/` are screenshots and persona thumbnails created by team RTconvAI for this submission. They are released under the same MIT license as the rest of the repository.
+The `.png` files in the repository root and `frontend/public/` are screenshots and persona thumbnails created by team RTconvAI for this project. They are released under the same MIT license as the rest of the repository.
 
 ## 7. Compliance Posture
 
 - **No vendor API keys are committed.** `.env` is gitignored; `.env.example` shows the required variables.
 - **All vendor calls are server-side.** The browser never holds a Cartesia, Groq, Anthropic, OpenAI, or Streamoji credential.
 - **CORS** defaults to `*` for development - production deployments must set `ALLOWED_ORIGINS` to an explicit allowlist.
-- **PHI / patient data:** Proxa Echo's HCP roleplay does not transmit real patient data. Sales reps speak in hypothetical scenarios. If Proxa Labs needs to pass real PHI through this engine, the LLM provider must be replaced with a HIPAA-eligible endpoint (Anthropic on AWS Bedrock or Azure OpenAI) and a BAA executed.
+- **PHI / patient data:** The HCP roleplay does not transmit real patient data. Sales reps speak in hypothetical scenarios. If you need to pass real PHI through this engine, the LLM provider must be replaced with a HIPAA-eligible endpoint (Anthropic on AWS Bedrock or Azure OpenAI) and a BAA executed.

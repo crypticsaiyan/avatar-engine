@@ -151,7 +151,7 @@ export function useRealtimeSession({
         // includes server pipeline time (ttsFirstAudioMs from the server)
         // plus any browser-side scheduling delay between chunk-received and
         // chunk-actually-playing. This is what users perceive as "the time
-        // until the avatar starts talking" and is the hackathon <300ms target.
+        // until the avatar starts talking" and is the <300ms target.
         setLatency((prev) => {
           if (prev.audioMs) return prev;
           const serverToFirstAudio = evt.ttsFirstAudioMs || 0;

@@ -46,7 +46,7 @@ export type MetricEvent = {
   [key: string]: unknown;
 };
 
-export type ProxaAvatarProps = {
+export type AvatarEngineProps = {
   persona?: PersonaConfig;
   personaId?: string;
   apiBase?: string;
@@ -75,7 +75,7 @@ export type Latency = {
   ttsMs: number | null;
   /** text.send → first audio chunk emitted by the server (server-side measurement). */
   ttsFirstAudioMs: number | null;
-  /** text.send → first audible audio in the browser. Hackathon <300ms target. */
+  /** text.send → first audible audio in the browser. <300ms target. */
   audioMs: number | null;
   /** Session p50 of `audioMs` across all turns in this session. */
   firstMouthP50Ms: number | null;
@@ -83,7 +83,7 @@ export type Latency = {
   firstMouthP95Ms: number | null;
 };
 
-export type ProxaSession = {
+export type AvatarSession = {
   sessionInfo: unknown;
   connected: boolean;
   history: Turn[];
@@ -106,8 +106,8 @@ export type ProxaSession = {
   clearHistory: () => void;
 };
 
-export function ProxaAvatar(props: ProxaAvatarProps): JSX.Element;
-export function useProxaSession(props?: ProxaAvatarProps): ProxaSession;
+export function AvatarEngine(props: AvatarEngineProps): JSX.Element;
+export function useAvatarSession(props?: AvatarEngineProps): AvatarSession;
 export function AvatarScene(props: {
   avatarUrl?: string | null;
   amplitude?: number;

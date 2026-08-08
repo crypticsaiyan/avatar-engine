@@ -28,10 +28,10 @@ npm run build:lib
 | `src/hooks/useVoiceInput.js` | Web Speech API + Deepgram streaming STT |
 | `src/hooks/useBargeIn.js` | VAD mic monitoring during avatar playback |
 | `src/hooks/useConversation.js` | Turn history and streaming reply state |
-| `src/lib/ProxaAvatar.jsx` | SDK-exported component wrapping session hook + avatar scene |
-| `src/lib/index.js` | SDK entry point: exports `ProxaAvatar` and `useProxaSession` |
+| `src/lib/AvatarEngine.jsx` | SDK-exported component wrapping session hook + avatar scene |
+| `src/lib/index.js` | SDK entry point: exports `AvatarEngine` and `useAvatarSession` |
 | `public/avatars/` | GLB files for each persona |
-| `examples/proxa-echo-host.jsx` | Minimal host app integration example |
+| `examples/host-app-example.jsx` | Minimal host app integration example |
 
 ## Lip Sync Pipeline
 

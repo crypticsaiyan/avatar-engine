@@ -25,6 +25,13 @@ export function useVoiceInput({ onFinalTranscript, onInterimTranscript, engine =
   // STT latency = transcript-arrival - releasedAtRef. This is what the user
   // actually feels: "I let go of the button, how long until something happens?"
   const releasedAtRef = useRef(0);
+  // performance.now() when the Web Speech final transcript arrived. Needed
+  // because the final can land before mic-release is stamped; recog.onend then
+  // resolves latency from this timestamp.
+  const finalArrivedAtRef = useRef(0);
+  // True once STT latency has been recorded for the current turn. Ensures only
+  // the *first* post-release transcript counts, not every subsequent result.
+  const sttMeasuredRef = useRef(false);
   // Deepgram streaming refs — kept here so stopListening can tear them down
   // even if the component re-renders mid-stream.
   const dgWsRef = useRef(null);
@@ -66,16 +73,27 @@ export function useVoiceInput({ onFinalTranscript, onInterimTranscript, engine =
           interimText += result[0].transcript;
         }
       }
+      // STT latency = first transcript (interim or final) that arrives after
+      // mic-release. Measuring the first token instead of waiting for the final
+      // gives a number on far more turns and reflects how fast text starts
+      // appearing. Only the first result per turn counts (sttMeasuredRef).
+      const arrived = performance.now();
+      if (
+        (interimText || finalText) &&
+        releasedAtRef.current &&
+        !sttMeasuredRef.current
+      ) {
+        sttMeasuredRef.current = true;
+        setSttLatencyMs(Math.round(arrived - releasedAtRef.current));
+      } else if ((interimText || finalText) && !releasedAtRef.current) {
+        // Arrived before release was stamped; remember it so onend can resolve.
+        finalArrivedAtRef.current = arrived;
+      }
       if (interimText) {
         setInterim(interimText);
         onInterimTranscript?.(interimText);
       }
       if (finalText) {
-        // Only count time AFTER mic-release. Counting from mic-press would
-        // bake the user's speaking duration (often 2-5s) into the STT number.
-        if (releasedAtRef.current) {
-          setSttLatencyMs(Math.round(performance.now() - releasedAtRef.current));
-        }
         setInterim("");
         onFinalTranscript?.(finalText.trim());
       }
@@ -89,6 +107,21 @@ export function useVoiceInput({ onFinalTranscript, onInterimTranscript, engine =
     recog.onend = () => {
       setListening(false);
       setInterim("");
+      // If the first transcript arrived before mic-release was stamped, the
+      // onresult handler couldn't compute latency. Resolve it here now that
+      // releasedAtRef is set. Clamp at 0: text that arrived while the mic was
+      // still open is effectively zero post-release latency.
+      if (
+        releasedAtRef.current &&
+        finalArrivedAtRef.current &&
+        !sttMeasuredRef.current
+      ) {
+        sttMeasuredRef.current = true;
+        setSttLatencyMs(
+          Math.max(0, Math.round(finalArrivedAtRef.current - releasedAtRef.current))
+        );
+        finalArrivedAtRef.current = 0;
+      }
     };
 
     recogRef.current = recog;
@@ -304,6 +337,8 @@ export function useVoiceInput({ onFinalTranscript, onInterimTranscript, engine =
     setSttLatencyMs(null);
     startedAtRef.current = performance.now();
     releasedAtRef.current = 0; // re-stamped on stopListening
+    finalArrivedAtRef.current = 0;
+    sttMeasuredRef.current = false;
     if (useDeepgram) {
       startDeepgramStream();
       return;
@@ -335,6 +370,8 @@ export function useVoiceInput({ onFinalTranscript, onInterimTranscript, engine =
     recogRef.current?.stop();
   }, [listening, stopDeepgramStream, useDeepgram, useWhisper]);
 
+  const resetSttLatency = useCallback(() => setSttLatencyMs(null), []);
+
   return {
     listening,
     interim,
@@ -343,5 +380,6 @@ export function useVoiceInput({ onFinalTranscript, onInterimTranscript, engine =
     sttLatencyMs,
     startListening,
     stopListening,
+    resetSttLatency,
   };
 }

@@ -1,6 +1,6 @@
-# Proxa Avatar Engine  -  Technical Approach
+# Avatar Engine  -  Technical Approach
 
-*Conversation AI Hackathon 2026 · Team RTconvAI · 1-2 page submission document*
+*Condensed technical write-up*
 
 **Demo video:** https://youtu.be/-hpTyo_cFFU
 
@@ -8,7 +8,7 @@
 
 ## 1. Goal
 
-Replace closed, video-generation avatar APIs with a **browser-native, real-time conversational avatar stack** that Proxa Labs can license and embed in Proxa Echo. The product target is sub-300 ms perceived latency, expressive lip sync, persona-driven behavior, and a small SDK surface that drops into any React 18 host.
+Replace closed, video-generation avatar APIs with a **browser-native, real-time conversational avatar stack** that any team can license and embed in their own product. The product target is sub-300 ms perceived latency, expressive lip sync, persona-driven behavior, and a small SDK surface that drops into any React 18 host.
 
 ## 2. System Overview
 
@@ -39,7 +39,7 @@ The browser owns rendering, audio scheduling, mic capture, barge-in detection, a
 | **Procedural body motion + ARKit blendshapes** | Streamoji ships full-body GLBs without idle/talk animations. We drive `Hips/Spine/Neck/Head/Eyes/Shoulders` procedurally per status (breathing, head nod on syllables, lean-in for listening, head tilt for thinking, saccadic gaze) so the avatar looks alive even between sentences. |
 | **Persona-specific facial expression at rest and during speech** | Each persona declares a resting expression (skeptical, engaged, positive, thinking). The renderer applies it at idle and blends it with the viseme map during speech using Math.max per-shape, so the avatar's personality reads through the lip sync. Unknown expression values are normalised via an alias map with a safe fallback. |
 | **Two-tier avatar resilience** | A primary GLB path with a Suspense fallback to a procedural Three.js avatar so the demo never breaks on a 404 or DNS outage. |
-| **Embeddable SDK** | Vite library build emits ESM + CJS bundles with `react`, `three`, and the R3F stack as peer deps. Exports `<ProxaAvatar />` (drop-in) and `useProxaSession()` (headless state machine). |
+| **Embeddable SDK** | Vite library build emits ESM + CJS bundles with `react`, `three`, and the R3F stack as peer deps. Exports `<AvatarEngine />` (drop-in) and `useAvatarSession()` (headless state machine). |
 
 ## 4. Latency Strategy (mic-release → first visible mouth movement)
 
@@ -78,4 +78,4 @@ Each component is replaceable:
 - Session store: in-memory today, repository protocol ready for Redis/Postgres.
 - Distribution: `npm run build:lib` produces ESM + CJS bundles ready for an internal npm registry.
 
-This delivers the gap Proxa Labs identified  -  a real-time conversational avatar without the cost, latency, or platform-risk profile of closed video-generation APIs  -  while keeping every component swappable.
+This delivers the gap identified  -  a real-time conversational avatar without the cost, latency, or platform-risk profile of closed video-generation APIs  -  while keeping every component swappable.

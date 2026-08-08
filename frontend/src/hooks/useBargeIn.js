@@ -10,7 +10,7 @@ import { useEffect, useRef } from "react";
  * so the STT path can re-open the mic without contention.
  *
  * Echo cancellation is requested on the mic constraint, but for the
- * hackathon demo a headset is recommended to avoid the avatar's own
+ * demo a headset is recommended to avoid the avatar's own
  * playback bleeding into the mic and self-triggering.
  */
 export function useBargeIn({

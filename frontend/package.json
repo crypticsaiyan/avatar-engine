@@ -1,9 +1,9 @@
 {
-  "name": "@proxa/avatar",
+  "name": "avatar-engine",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Real-time conversational AI avatar component for React. Drop-in <ProxaAvatar /> with streaming Claude, Kokoro TTS, phoneme-timed visemes, and barge-in.",
+  "description": "Real-time conversational AI avatar component for React. Drop-in <AvatarEngine /> with streaming Claude, Kokoro TTS, phoneme-timed visemes, and barge-in.",
   "license": "MIT",
   "main": "dist-lib/index.cjs",
   "module": "dist-lib/index.js",

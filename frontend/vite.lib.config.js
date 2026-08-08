@@ -10,7 +10,7 @@ export default defineConfig({
     emptyOutDir: true,
     lib: {
       entry: resolve(__dirname, "src/lib/index.js"),
-      name: "ProxaAvatar",
+      name: "AvatarEngine",
       formats: ["es", "cjs"],
       fileName: (fmt) => `index.${fmt === "es" ? "js" : "cjs"}`,
     },

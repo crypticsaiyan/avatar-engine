@@ -18,7 +18,7 @@ from tts import router as tts_router
 from realtime import router as realtime_router
 from deepgram_stt import proxy_stt_websocket
 
-app = FastAPI(title="Proxa Avatar Engine API")
+app = FastAPI(title="Avatar Engine API")
 
 _ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
 app.add_middleware(
@@ -85,7 +85,7 @@ groq_stt_client = (
 )
 # whisper-large-v3 (non-turbo) is ~2x slower but markedly more accurate on
 # Indian / British / Australian English than the turbo distill. Worth the
-# extra ~150-300ms for a hackathon demo. Override via GROQ_TRANSCRIBE_MODEL.
+# extra ~150-300ms for a demo. Override via GROQ_TRANSCRIBE_MODEL.
 GROQ_TRANSCRIBE_MODEL = os.getenv("GROQ_TRANSCRIBE_MODEL", "whisper-large-v3")
 
 # Matches sentence-ending punctuation followed by whitespace

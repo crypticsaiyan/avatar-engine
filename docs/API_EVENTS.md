@@ -1,6 +1,6 @@
 # Realtime API And Event Contract
 
-This is the production-facing integration surface for Proxa Echo. The legacy
+This is the production-facing integration surface for host applications. The legacy
 `/chat`, `/tts`, and `/tts/with-visemes` routes remain available for debugging,
 but new integrations should use `/v1/sessions` plus the WebSocket stream.
 

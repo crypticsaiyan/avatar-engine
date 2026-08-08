@@ -41,8 +41,8 @@ async function getAuthToken() {
       "Client-Secret": CLIENT_SECRET,
     },
     body: JSON.stringify({
-      userId: "proxa-hackathon",
-      userName: "Proxa Avatar Engine",
+      userId: "avatar-engine",
+      userName: "Avatar Engine",
     }),
   });
   const data = await res.json();

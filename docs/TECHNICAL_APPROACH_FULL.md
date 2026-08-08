@@ -2,7 +2,7 @@
 
 ## Goal
 
-Proxa Avatar Engine targets the enterprise real-time avatar gap: a browser-native, licensable stack for simulated HCP conversations without relying on closed one-way video-generation avatar APIs.
+Avatar Engine targets the enterprise real-time avatar gap: a browser-native, licensable stack for simulated HCP conversations without relying on closed one-way video-generation avatar APIs.
 
 The design prioritizes reliable web delivery, low perceived latency, replaceable components, and a small embeddable surface that drops into any React 18 host app.
 
@@ -10,7 +10,7 @@ The design prioritizes reliable web delivery, low perceived latency, replaceable
 
 The system is split into three services:
 
-- **Frontend**: React, Three.js, React Three Fiber, and Web Audio. Also ships as an `@proxa/avatar` ESM/CJS library.
+- **Frontend**: React, Three.js, React Three Fiber, and Web Audio. Also ships as an `avatar-engine` ESM/CJS library.
 - **Backend**: FastAPI orchestration for personas, async LLM streaming (Groq / Anthropic / OpenRouter), Cartesia TTS with viseme generation, Deepgram STT proxy, and transcription fallback.
 - **TTS fallback**: Kokoro FastAPI container (Apache 2.0, self-hosted), called through the backend only when Cartesia is unavailable.
 
@@ -71,7 +71,7 @@ The frontend HUD reports:
 
 ## Realtime Session API
 
-The v1 API adds a durable integration boundary for Proxa Echo:
+The v1 API adds a durable integration boundary for host applications:
 
 - `POST /v1/sessions` initializes persona, provider, voice, session options, and server-side history.
 - `WS /v1/sessions/{session_id}/stream` carries transcript, LLM, TTS, viseme, state, cancellation, and metrics events.
@@ -91,7 +91,7 @@ The backend preserves multi-turn conversation history (sent with every `/chat` r
 
 ## Embeddable SDK
 
-`vite.lib.config.js` builds `src/lib/index.js` as ESM + CJS with `react`, `react-dom`, `three`, `@react-three/fiber`, and `@react-three/drei` declared as peer dependencies. The library exports `<ProxaAvatar />` (a complete drop-in) and `useProxaSession()` (the headless state machine for custom UIs). `apiBase` is honored via a `window.__PROXA_API_BASE__` override so host apps without a Vite env file still work.
+`vite.lib.config.js` builds `src/lib/index.js` as ESM + CJS with `react`, `react-dom`, `three`, `@react-three/fiber`, and `@react-three/drei` declared as peer dependencies. The library exports `<AvatarEngine />` (a complete drop-in) and `useAvatarSession()` (the headless state machine for custom UIs). `apiBase` is accepted as a prop and falls back to `VITE_BACKEND_URL`, so host apps can point the engine at their own backend without rebuilding.
 
 ## Key Design Decisions
 
@@ -107,17 +107,17 @@ The backend preserves multi-turn conversation history (sent with every `/chat` r
 - Viseme timing is estimated from phoneme count × weighted duration, not forced-alignment from a phoneme-aligning acoustic model. Mouth shape matches phoneme content; exact boundaries can drift by 30–80ms.
 - TTS is sentence-chunked, not true audio streaming from the first generated sample.
 - The procedural fallback avatar style is intentionally lightweight.
-- Session state is held in the client for the hackathon demo. Production should persist session records server-side.
+- Session state is held in the client in this build. Production should persist session records server-side.
 - `ALLOWED_ORIGINS` defaults to `*` for local development and should be restricted before deployment.
 
 ## Commercialization Path
 
-The engine is designed so Proxa Labs can replace individual components:
+The engine is designed so integrators can replace individual components:
 
 - Claude can be swapped for OpenAI GPT models or a private model gateway.
 - Kokoro can be replaced by another TTS provider that exposes both speech and phoneme metadata.
 - Procedural avatars can be replaced by licensed GLB HCP avatars with consistent Oculus viseme naming.
-- The `<ProxaAvatar />` library + `useProxaSession` hook ship today as the embedding surface.
+- The `<AvatarEngine />` library + `useAvatarSession` hook ship today as the embedding surface.
 - Client-held session history can move to a persistent backend store without changing the frontend contract.
 
 This keeps the core product independent from closed avatar video-generation platforms while preserving a browser-native integration path.

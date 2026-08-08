@@ -1,6 +1,6 @@
 # Performance & Latency
 
-This document covers the measurement methodology and the numbers we hit. It maps to the **Conversational Realism** judging criterion (40%)  -  specifically the lip-sync latency target of <300 ms.
+This document covers the measurement methodology and the numbers we hit. The target is a lip-sync latency of <300 ms.
 
 ## 1. Latency Definitions
 
@@ -9,7 +9,7 @@ This document covers the measurement methodology and the numbers we hit. It maps
 | `STT` | **STT round-trip** | Time from **mic-release** (button up / endpointed silence) to final transcript arriving in the browser. Excludes the user's speaking duration on purpose  -  including it would confuse "how long did the network take" with "how long did the user talk". | <200 ms |
 | `LLM` | **LLM first-token latency** | Time from `text.send` event to the first `llm.delta` token. Measured server-side. | <200 ms |
 | `TTS` | **TTS provider time** | Pure Cartesia call duration on the *first* audio chunk: cartesia.send → first audio bytes returned. Locked to the first chunk so subsequent gapless chunks don't overwrite it. | <250 ms |
-| `Total` | **Mic-release → first audible audio** | The hackathon-specified <300 ms target. Computed in the browser from the server's `firstMouthMovementMs` (text.send → first chunk emitted) plus the small browser-side scheduling delay (chunk-received → chunk-actually-played). This is what the user feels as "how long after I let go before the avatar starts talking". | **<300 ms (warm)** |
+| `Total` | **Mic-release → first audible audio** | The <300 ms target. Computed in the browser from the server's `firstMouthMovementMs` (text.send → first chunk emitted) plus the small browser-side scheduling delay (chunk-received → chunk-actually-played). This is what the user feels as "how long after I let go before the avatar starts talking". | **<300 ms (warm)** |
 | `P95` | **Session p95 of `Total`** | 95th percentile of `Total` over every turn in this session, computed server-side via `GET /v1/sessions/{id}/metrics`. | <300 ms |
 | (server-only) | **Barge-in stop** | Time from user-speech detection during avatar playback to audio actually muted. | <150 ms |
 
@@ -94,7 +94,7 @@ The biggest gains came from these specific decisions:
 2. **Direct Anthropic SDK** (`backend/realtime.py::_llm_text_stream`, the `provider == "anthropic"` branch). When `LLM_PROVIDER=anthropic`, the call goes straight to `api.anthropic.com` via the official `AsyncAnthropic` SDK  -  no aggregator routing. First-token latency is ~500ms vs. ~2-3s when the same model is fetched through OpenRouter or another front.
 3. **Cartesia `context_id` streaming continuation** (`backend/cartesia_tts.py::cartesia_tts`, called from `_generate_tts_chunk`). All TTS chunks within one LLM turn pass the same `context_id` (allocated on `start_turn` in `sessions.py`) and `continue=true` so Cartesia keeps the voice/style context warm between chunks. Saves ~30-50ms of per-chunk first-byte overhead and produces audio that sounds like one continuous utterance instead of stitched sentences.
 4. **Aggressive Deepgram endpointing** (`backend/deepgram_stt.py::DEEPGRAM_ENDPOINTING_MS`). Default lowered from 800ms → 100ms. The frontend already buffers all `is_final` segments across the hold and commits on mic-release, so the smaller endpointing window just means the post-release final lands almost immediately instead of after a 700ms wait.
-5. **AudioContext pre-warmed on demo entry** (`frontend/src/App.jsx` and `frontend/src/lib/ProxaAvatar.jsx`). The WebAudio graph (`AudioContext`, `AnalyserNode`, destination wiring) is created and resumed during the user gesture that mounts the app  -  landing-page "Start Demo" click in the host app, or the SDK component mount itself. Pays the iOS-Safari "must-be-in-a-gesture" cost once instead of inside the first mic press, eliminating ~30-80ms of first-turn audio startup latency on mobile.
+5. **AudioContext pre-warmed on demo entry** (`frontend/src/App.jsx` and `frontend/src/lib/AvatarEngine.jsx`). The WebAudio graph (`AudioContext`, `AnalyserNode`, destination wiring) is created and resumed during the user gesture that mounts the app  -  landing-page "Start Demo" click in the host app, or the SDK component mount itself. Pays the iOS-Safari "must-be-in-a-gesture" cost once instead of inside the first mic press, eliminating ~30-80ms of first-turn audio startup latency on mobile.
 6. **Switching from Kokoro CPU to Cartesia Sonic-2.** Kokoro on CPU returned the first audio byte at ~30s. Cartesia at ~210ms. This single change moved first-mouth-movement from "unusable" into the sub-second band.
 7. **Sentence-parallel TTS, sequential delivery.** Generating sentence N+1 while sentence N is still streaming hides Cartesia's ~200ms first-byte cost behind audio that is already playing.
 8. **Inlined visemes per audio chunk.** A previous version sent visemes as a separate `viseme.batch` event keyed by `turnId`; later sentences overwrote earlier schedules and the lips would jump. Inlining each schedule with its audio cured this.

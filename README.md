@@ -1,15 +1,13 @@
-# Proxa Avatar Engine
+# Avatar Engine
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Hackathon](https://img.shields.io/badge/Hackathon-Conversation%20AI%202026-6366f1)](https://github.com/crypticsaiyan/proxa-avatar-engine)
 [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev)
 [![Three.js](https://img.shields.io/badge/Three.js-WebGL-000000?logo=threedotjs)](https://threejs.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Python%203.12-009688?logo=fastapi)](https://fastapi.tiangolo.com)
 [![Powered by Claude](https://img.shields.io/badge/Powered%20by-Anthropic%20Claude-D97706)](https://anthropic.com)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker)](docker/)
 
-Real-time conversational AI avatar engine for pharmaceutical and life sciences sales training.  
-Built for the **HackIndia Conversation AI Hackathon 2026** by team RTconvAI.
+Real-time conversational AI avatar engine for pharmaceutical and life sciences sales training.
 
 ---
 
@@ -18,7 +16,7 @@ Built for the **HackIndia Conversation AI Hackathon 2026** by team RTconvAI.
 [![Demo Video](https://img.youtube.com/vi/-hpTyo_cFFU/maxresdefault.jpg)](https://youtu.be/-hpTyo_cFFU)
 
 
-The demo covers: persona switch mid-session, on-screen latency HUD, barge-in interruption (audio cuts within ~150ms), phoneme-timed lip sync (mouth shapes follow audio content), mobile Safari run, and a second tab embedding the `<ProxaAvatar />` SDK component.
+The demo covers: persona switch mid-session, on-screen latency HUD, barge-in interruption (audio cuts within ~150ms), phoneme-timed lip sync (mouth shapes follow audio content), mobile Safari run, and a second tab embedding the `<AvatarEngine />` SDK component.
 
 ---
 
@@ -26,7 +24,7 @@ The demo covers: persona switch mid-session, on-screen latency HUD, barge-in int
 
 ![Landing](assets/landing.png)
 
-Proxa Avatar Engine lets a sales representative speak to a simulated healthcare professional (HCP) in the browser. The app transcribes the rep's voice, streams a persona-driven LLM response, synthesizes speech, and drives a real-time WebGL avatar with phoneme-timed lip sync, head/eye motion, persona-specific expressions, and barge-in interruption - all within a 300ms latency budget.
+Avatar Engine lets a sales representative speak to a simulated healthcare professional (HCP) in the browser. The app transcribes the rep's voice, streams a persona-driven LLM response, synthesizes speech, and drives a real-time WebGL avatar with phoneme-timed lip sync, head/eye motion, persona-specific expressions, and barge-in interruption - all within a 300ms latency budget.
 
 ![Interactive Session](assets/interactive.png)
 
@@ -41,9 +39,9 @@ Proxa Avatar Engine lets a sales representative speak to a simulated healthcare 
 
 ---
 
-## Hackathon Requirement Coverage
+## Capabilities
 
-| Requirement | Status | Implementation |
+| Capability | Status | Implementation |
 |---|---|---|
 | Real-time lip sync (<300ms) | **Phoneme-timed visemes** | Cartesia word timestamps → grapheme heuristic → Oculus visemes → ARKit 52 blendshapes (`jawOpen`, `mouthFunnel`, `mouthPucker`, ...) on Streamoji GLB. RMS amplitude layered on top for sub-frame jaw motion. |
 | Voice input | **Three STT paths** | Deepgram Nova-3 streaming (~100ms, default), Web Speech API (browser-native, Chrome), Groq Whisper Large v3 (iOS Safari fallback). |
@@ -55,7 +53,7 @@ Proxa Avatar Engine lets a sales representative speak to a simulated healthcare 
 | Session state | **Multi-turn** | Full conversation history maintained client-side, sent to LLM each turn. 15+ turns tested. |
 | Mobile | **iOS + Android** | Responsive UI. Deepgram + Groq Whisper fallback for Safari. Audio primed on first gesture. |
 | Docker | **Compose** | `docker/docker-compose.yml` - backend + frontend in one command. |
-| Embeddable SDK | **ESM + CJS bundles** | `npm run build:lib` produces `dist-lib/`. Drop-in `<ProxaAvatar />` component + `useProxaSession` hook. |
+| Embeddable SDK | **ESM + CJS bundles** | `npm run build:lib` produces `dist-lib/`. Drop-in `<AvatarEngine />` component + `useAvatarSession` hook. |
 
 ---
 
@@ -203,7 +201,7 @@ cd frontend && npm run build:lib
 In any React 18 app with `three`, `@react-three/fiber`, `@react-three/drei` as peers:
 
 ```jsx
-import { ProxaAvatar } from "@proxa/avatar";
+import { AvatarEngine } from "avatar-engine";
 
 const drChen = {
   id: "dr_chen",
@@ -215,7 +213,7 @@ const drChen = {
 export default function Page() {
   return (
     <div style={{ width: "100%", height: 600 }}>
-      <ProxaAvatar
+      <AvatarEngine
         persona={drChen}
         apiBase="https://your-backend.example.com"
         transport="websocket"
@@ -232,11 +230,11 @@ export default function Page() {
 Headless hook also exported:
 
 ```js
-import { useProxaSession } from "@proxa/avatar";
-const { sendMessage, avatarStatus, history, latency } = useProxaSession({ persona, apiBase });
+import { useAvatarSession } from "avatar-engine";
+const { sendMessage, avatarStatus, history, latency } = useAvatarSession({ persona, apiBase });
 ```
 
-See [`frontend/examples/proxa-echo-host.jsx`](frontend/examples/proxa-echo-host.jsx) for a minimal Proxa Echo integration.
+See [`frontend/examples/host-app-example.jsx`](frontend/examples/host-app-example.jsx) for a minimal host app integration.
 
 ---
 
@@ -244,14 +242,13 @@ See [`frontend/examples/proxa-echo-host.jsx`](frontend/examples/proxa-echo-host.
 
 | Doc | Purpose |
 |---|---|
-| [TECHNICAL_APPROACH.md](TECHNICAL_APPROACH.md) | 1-2 page submission write-up |
+| [TECHNICAL_APPROACH.md](TECHNICAL_APPROACH.md) | Condensed technical write-up |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Pipeline diagram, latency budget, per-turn sequence |
 | [docs/TECHNICAL_APPROACH_FULL.md](docs/TECHNICAL_APPROACH_FULL.md) | Full pipeline with code-level detail |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Latency methodology + measured p50/p95 |
-| [docs/INTEGRATION_GUIDE.md](docs/INTEGRATION_GUIDE.md) | How Proxa Echo (or any host) embeds the engine |
+| [docs/INTEGRATION_GUIDE.md](docs/INTEGRATION_GUIDE.md) | How a host app embeds the engine |
 | [docs/API_EVENTS.md](docs/API_EVENTS.md) | REST + WebSocket event contract |
 | [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md) | Every external API, model, and library + license |
-| [docs/JUDGING_RUBRIC.md](docs/JUDGING_RUBRIC.md) | Judging criterion to evidence map |
 
 ---
 

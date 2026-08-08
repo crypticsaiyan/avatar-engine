@@ -1,11 +1,11 @@
-# Proxa Avatar Engine - Integration Guide
+# Avatar Engine - Integration Guide
 
-How a host application (e.g. Proxa Echo) embeds the avatar engine end-to-end. This document maps to the **Integration Quality** judging criterion (20%).
+How a host application embeds the avatar engine end-to-end.
 
 The engine ships in three integration modes, in increasing order of control:
 
-1. **Drop-in component** - `<ProxaAvatar persona apiBase />` does everything.
-2. **Headless hook** - `useProxaSession()` exposes the state machine; you bring your own UI.
+1. **Drop-in component** - `<AvatarEngine persona apiBase />` does everything.
+2. **Headless hook** - `useAvatarSession()` exposes the state machine; you bring your own UI.
 3. **Raw WebSocket protocol** - speak the wire protocol directly from any client.
 
 ---
@@ -26,11 +26,11 @@ npm install
 npm run build:lib       # produces dist-lib/index.js (ESM) + dist-lib/index.cjs
 ```
 
-Publish `frontend/dist-lib/` to your internal registry as `@proxa/avatar`, or `npm pack` it and install the tarball locally.
+Publish `frontend/dist-lib/` to your internal registry as `avatar-engine`, or `npm pack` it and install the tarball locally.
 
 ```jsx
 // host app
-import { ProxaAvatar } from "@proxa/avatar";
+import { AvatarEngine } from "avatar-engine";
 
 const drChen = {
   id: "dr_chen",
@@ -43,13 +43,13 @@ const drChen = {
 export default function RoleplayPage() {
   return (
     <div style={{ width: "100%", height: 600 }}>
-      <ProxaAvatar
+      <AvatarEngine
         persona={drChen}
-        apiBase={process.env.NEXT_PUBLIC_PROXA_API}
+        apiBase={process.env.NEXT_PUBLIC_AVATAR_API}
         enableBargeIn
         debugHud
-        onTurn={(t) => analytics.track("proxa.turn", t)}
-        onMetric={(m) => analytics.track("proxa.metric", m.firstMouthMovement)}
+        onTurn={(t) => analytics.track("avatarEngine.turn", t)}
+        onMetric={(m) => analytics.track("avatarEngine.metric", m.firstMouthMovement)}
       />
     </div>
   );
@@ -58,7 +58,7 @@ export default function RoleplayPage() {
 
 That's it. Mic capture, WebSocket, lip sync, barge-in, and rendering are all handled.
 
-A working example is shipped at [`frontend/examples/proxa-echo-host.jsx`](../frontend/examples/proxa-echo-host.jsx).
+A working example is shipped at [`frontend/examples/host-app-example.jsx`](../frontend/examples/host-app-example.jsx).
 
 ---
 
@@ -67,10 +67,10 @@ A working example is shipped at [`frontend/examples/proxa-echo-host.jsx`](../fro
 Use this when the host app already owns the layout, controls, and styling.
 
 ```jsx
-import { AvatarScene, useProxaSession } from "@proxa/avatar";
+import { AvatarScene, useAvatarSession } from "avatar-engine";
 
 function MyRoleplay({ persona, apiBase }) {
-  const s = useProxaSession({ persona, apiBase });
+  const s = useAvatarSession({ persona, apiBase });
 
   return (
     <>
@@ -92,7 +92,7 @@ function MyRoleplay({ persona, apiBase }) {
 }
 ```
 
-The full `ProxaSession` shape is documented in [`frontend/src/lib/index.d.ts`](../frontend/src/lib/index.d.ts).
+The full `AvatarSession` shape is documented in [`frontend/src/lib/index.d.ts`](../frontend/src/lib/index.d.ts).
 
 ---
 
@@ -212,9 +212,9 @@ Server-side, `GET /v1/sessions/{id}/metrics` returns the same payload for any se
 
 ## 7. Migration From The Existing Closed Avatar API
 
-If Proxa Echo is currently calling a third-party video-generation API per turn, the migration shape is:
+If your host app is currently calling a third-party video-generation API per turn, the migration shape is:
 
-| Today | With Proxa Avatar Engine |
+| Today | With Avatar Engine |
 |---|---|
 | `POST /generate-video` per LLM response, await full MP4 | One persistent WebSocket per session |
 | Pay per generated second | Pay per LLM token + TTS character (no per-second video cost) |
@@ -222,7 +222,7 @@ If Proxa Echo is currently calling a third-party video-generation API per turn, 
 | Closed avatar set | Any GLB with Oculus or ARKit blendshapes |
 | One-way video, no barge-in | Real-time bidirectional, ~150 ms barge-in |
 
-The minimum viable swap replaces the host app's "play video" component with `<ProxaAvatar />` - the LLM, persona, and session-state contracts on the host side stay identical.
+The minimum viable swap replaces the host app's "play video" component with `<AvatarEngine />` - the LLM, persona, and session-state contracts on the host side stay identical.
 
 ---
 

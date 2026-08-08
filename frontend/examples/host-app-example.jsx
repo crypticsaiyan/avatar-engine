@@ -1,21 +1,21 @@
 /**
- * Minimal host-app integration example for Proxa Echo.
+ * Minimal host-app integration example.
  *
  * Drop this into any React 18 app. The only prereqs are:
- *   - `@proxa/avatar` installed (built via `npm run build:lib` from frontend/)
+ *   - `avatar-engine` installed (built via `npm run build:lib` from frontend/)
  *   - peer deps: react, react-dom, three, @react-three/fiber, @react-three/drei
  *
  * What it shows:
  *   1. Persona selection from a static list (host app owns persona state).
- *   2. Drop-in <ProxaAvatar /> with mic, lip sync, barge-in, and HUD enabled.
+ *   2. Drop-in <AvatarEngine /> with mic, lip sync, barge-in, and HUD enabled.
  *   3. `onTurn` and `onMetric` callbacks wired to host-side analytics.
  *
- * For a custom UI, swap <ProxaAvatar /> for `useProxaSession()` + <AvatarScene />.
+ * For a custom UI, swap <AvatarEngine /> for `useAvatarSession()` + <AvatarScene />.
  * See docs/INTEGRATION_GUIDE.md §2.
  */
 
 import { useState } from "react";
-import { ProxaAvatar } from "@proxa/avatar";
+import { AvatarEngine } from "avatar-engine";
 
 const PERSONAS = [
   {
@@ -60,8 +60,8 @@ const PERSONAS = [
   },
 ];
 
-export default function ProxaEchoHost({
-  apiBase = process.env.NEXT_PUBLIC_PROXA_API || "http://localhost:8000",
+export default function HostAppExample({
+  apiBase = process.env.NEXT_PUBLIC_AVATAR_API || "http://localhost:8000",
 }) {
   const [personaId, setPersonaId] = useState(PERSONAS[0].id);
   const [transcript, setTranscript] = useState([]);
@@ -107,7 +107,7 @@ export default function ProxaEchoHost({
 
       <main style={{ display: "grid", gridTemplateRows: "1fr 200px", gap: 16 }}>
         <div style={{ background: "#0b0f17", borderRadius: 12, overflow: "hidden", height: 600 }}>
-          <ProxaAvatar
+          <AvatarEngine
             // Re-key on persona change so mic / WS re-init cleanly.
             key={persona.id}
             persona={persona}
@@ -116,14 +116,14 @@ export default function ProxaEchoHost({
             debugHud
             onTurn={(turn) => {
               setTranscript((prev) => [...prev, turn]);
-              // analytics.track("proxa.turn", turn);
+              // analytics.track("avatarEngine.turn", turn);
             }}
             onMetric={(m) => {
               if (m.firstMouthMovement) setLatency(m.firstMouthMovement);
-              // analytics.track("proxa.metric", m);
+              // analytics.track("avatarEngine.metric", m);
             }}
             onError={(message) => {
-              console.error("[Proxa Echo host]", message);
+              console.error("[host app]", message);
             }}
           />
         </div>
