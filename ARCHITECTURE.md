@@ -1,6 +1,6 @@
 # Architecture
 
-**Demo video:** https://youtu.be/-hpTyo_cFFU
+**Demo video:** https://youtu.be/cN4_rO6ESSY
 
 ## Pipeline (mic → mouth)
 

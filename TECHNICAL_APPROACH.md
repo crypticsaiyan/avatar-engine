@@ -2,7 +2,7 @@
 
 *Condensed technical write-up*
 
-**Demo video:** https://youtu.be/-hpTyo_cFFU
+**Demo video:** https://youtu.be/cN4_rO6ESSY
 
 > **Long-form companion:** [`docs/TECHNICAL_APPROACH_FULL.md`](docs/TECHNICAL_APPROACH_FULL.md) covers the same material with code-level detail.
 

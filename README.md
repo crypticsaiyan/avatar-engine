@@ -13,7 +13,7 @@ Real-time conversational AI avatar engine for pharmaceutical and life sciences s
 
 ## Demo Video
 
-[![Demo Video](https://img.youtube.com/vi/-hpTyo_cFFU/maxresdefault.jpg)](https://youtu.be/-hpTyo_cFFU)
+[![Demo Video](https://img.youtube.com/vi/cN4_rO6ESSY/maxresdefault.jpg)](https://youtu.be/cN4_rO6ESSY)
 
 
 The demo covers: persona switch mid-session, on-screen latency HUD, barge-in interruption (audio cuts within ~150ms), phoneme-timed lip sync (mouth shapes follow audio content), mobile Safari run, and a second tab embedding the `<AvatarEngine />` SDK component.
